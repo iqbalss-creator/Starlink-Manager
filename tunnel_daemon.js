@@ -22,34 +22,71 @@ function loadEnv() {
     password: process.env.VPS_PASS || cfg.VPS_PASS || '',
     keepaliveInterval: 10000,
     keepaliveCountMax: 3,
-    readyTimeout: 15000
+    readyTimeout: 20000
   };
 }
 
 const config = loadEnv();
 
-// Port mappings: { remotePort: localPort }
+// Port mappings: { remote, local, bindAddr, name }
 const ports = [
-  { remote: 3000, local: 3000, name: 'Web Next.js' },
-  { remote: 3389, local: 3389, name: 'Windows RDP' }
+  { remote: 3000, local: 3000, bindAddr: '127.0.0.1', name: 'Web Next.js' },
+  { remote: 3389, local: 3389, bindAddr: '0.0.0.0', name: 'Windows RDP' }
 ];
 
+let reconnectTimer = null;
+let currentConn = null;
+
+function scheduleReconnect(delayMs = 5000) {
+  if (reconnectTimer) return;
+  console.log(`[${new Date().toISOString()}] Scheduling SSH Tunnel reconnect in ${delayMs / 1000}s...`);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    startTunnel();
+  }, delayMs);
+}
+
 function startTunnel() {
-  console.log(`[${new Date().toISOString()}] Connecting SSH Tunnel to VPS (${config.host})...`);
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+
+  if (currentConn) {
+    try { currentConn.end(); } catch (_) {}
+    currentConn = null;
+  }
+
+  console.log(`[${new Date().toISOString()}] Connecting SSH Tunnel to VPS (${config.host}:${config.port})...`);
   const conn = new Client();
+  currentConn = conn;
+  let isConnected = false;
 
-  conn.on('ready', () => {
-    console.log(`[${new Date().toISOString()}] SSH Tunnel Connected successfully.`);
-
-    ports.forEach(({ remote, local, name }) => {
-      conn.forwardIn('0.0.0.0', remote, (err, boundPort) => {
+  function bindPort(p, retryCount = 0) {
+    if (!isConnected || currentConn !== conn) return;
+    try {
+      conn.forwardIn(p.bindAddr, p.remote, (err) => {
         if (err) {
-          console.error(`[${new Date().toISOString()}] ForwardIn error for ${name} (port ${remote}):`, err.message);
+          console.error(`[${new Date().toISOString()}] ForwardIn error for ${p.name} (port ${p.remote}):`, err.message);
+          if (retryCount < 5) {
+            setTimeout(() => bindPort(p, retryCount + 1), 3000);
+          } else {
+            console.error(`[${new Date().toISOString()}] Max retries reached for ${p.name}. Restarting SSH session...`);
+            try { conn.end(); } catch (_) {}
+          }
         } else {
-          console.log(`[${new Date().toISOString()}] ${name} forwarding active: VPS port ${remote} -> PC 127.0.0.1:${local}`);
+          console.log(`[${new Date().toISOString()}] ${p.name} forwarding active: VPS ${p.bindAddr}:${p.remote} -> PC 127.0.0.1:${p.local}`);
         }
       });
-    });
+    } catch (e) {
+      console.error(`[${new Date().toISOString()}] forwardIn exception:`, e.message);
+    }
+  }
+
+  conn.on('ready', () => {
+    isConnected = true;
+    console.log(`[${new Date().toISOString()}] SSH Tunnel Connected successfully.`);
+    ports.forEach(p => bindPort(p, 0));
   });
 
   conn.on('tcp connection', (info, accept, reject) => {
@@ -57,11 +94,11 @@ function startTunnel() {
     const target = ports.find(p => p.remote === info.destPort) || { local: info.destPort };
     const local = net.connect({ host: '127.0.0.1', port: target.local });
 
-    local.on('error', () => {
+    local.on('error', (err) => {
       channel.destroy();
     });
 
-    channel.on('error', () => {
+    channel.on('error', (err) => {
       local.destroy();
     });
 
@@ -73,16 +110,24 @@ function startTunnel() {
   });
 
   conn.on('close', () => {
-    console.log(`[${new Date().toISOString()}] SSH Tunnel Closed. Reconnecting in 5 seconds...`);
-    setTimeout(startTunnel, 5000);
+    isConnected = false;
+    if (currentConn === conn) currentConn = null;
+    console.log(`[${new Date().toISOString()}] SSH Tunnel Closed.`);
+    scheduleReconnect(5000);
   });
 
   try {
     conn.connect(config);
   } catch (err) {
+    isConnected = false;
+    if (currentConn === conn) currentConn = null;
     console.error(`[${new Date().toISOString()}] Connect exception:`, err.message);
-    setTimeout(startTunnel, 5000);
+    scheduleReconnect(5000);
   }
 }
+
+process.on('uncaughtException', (err) => {
+  console.error(`[${new Date().toISOString()}] Uncaught Exception:`, err.message);
+});
 
 startTunnel();

@@ -1,5 +1,7 @@
 $ErrorActionPreference = 'Continue'
 
+$projectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+if (-not $projectDir) { $projectDir = "D:\Project" }
 $backupRoot = "C:\Backups\StarlinkManager"
 $mikrotikBackupRoot = "C:\Backups\MikroTik"
 $timestamp = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
@@ -18,9 +20,10 @@ if (-not (Test-Path $tempFolder)) { New-Item -ItemType Directory -Force -Path $t
 
 # 2. Ambil Backup MikroTik (Winbox) via API & FTP
 Write-Host "`n1. Mengambil Binary Backup & Export Script dari MikroTik (10.8.0.2)..."
-$nodePath = "C:\tools\nodejs\node.exe"
+$nodePath = "$projectDir\nodejs\node.exe"
+if (-not (Test-Path $nodePath)) { $nodePath = "C:\tools\nodejs\node.exe" }
 if (Test-Path $nodePath) {
-    & $nodePath "C:\Project\backup_mikrotik.js"
+    & $nodePath "$projectDir\backup_mikrotik.js"
 }
 
 # 3. Kumpulkan file Project & Konfigurasi Server
@@ -29,7 +32,7 @@ $projectDest = "$tempFolder\Project"
 New-Item -ItemType Directory -Force -Path $projectDest | Out-Null
 
 $excludeList = @("node_modules", ".next", ".git")
-Get-ChildItem -Path "C:\Project" -Force | Where-Object { $excludeList -notcontains $_.Name } | ForEach-Object {
+Get-ChildItem -Path $projectDir -Force | Where-Object { $excludeList -notcontains $_.Name } | ForEach-Object {
     Copy-Item -Path $_.FullName -Destination $projectDest -Recurse -Force
 }
 
@@ -39,8 +42,8 @@ if (Test-Path "C:\tools\wireguard") {
     New-Item -ItemType Directory -Force -Path $wgDest | Out-Null
     Copy-Item -Path "C:\tools\wireguard\*" -Destination $wgDest -Recurse -Force
 }
-if (Test-Path "C:\Project\Caddyfile") {
-    Copy-Item -Path "C:\Project\Caddyfile" -Destination "$tempFolder\Caddyfile" -Force
+if (Test-Path "$projectDir\Caddyfile") {
+    Copy-Item -Path "$projectDir\Caddyfile" -Destination "$tempFolder\Caddyfile" -Force
 }
 
 # Salin File Backup MikroTik Terbaru ke dalam arsip
@@ -70,8 +73,8 @@ Write-Host "`n4. Mengirim backup ke Telegram..."
 $botToken = ""
 $chatId = ""
 
-if (Test-Path "C:\Project\.env.local") {
-    Get-Content "C:\Project\.env.local" | ForEach-Object {
+if (Test-Path "$projectDir\.env.local") {
+    Get-Content "$projectDir\.env.local" | ForEach-Object {
         if ($_ -match "^TELEGRAM_BOT_TOKEN=(.+)$") { $botToken = $matches[1].Trim('"').Trim("'") }
         if ($_ -match "^TELEGRAM_CHAT_ID=(.+)$") { $chatId = $matches[1].Trim('"').Trim("'") }
     }

@@ -4,6 +4,8 @@ import { createClient } from '@/utils/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { mikrotikQuery } from '@/lib/mikrotik'
 
+const PAGE_SIZE = 50
+
 export async function getCustomers() {
   const supabase = await createClient()
   const { data, error } = await supabase
@@ -23,6 +25,67 @@ export async function getCustomers() {
   }
 
   return data
+}
+
+// Server-side paginated fetch — hanya ambil PAGE_SIZE baris per request
+export async function getCustomersPaginated({
+  page = 1,
+  search = '',
+  statusFilter = 'Semua',
+  packageFilter = 'Semua',
+}: {
+  page?: number
+  search?: string
+  statusFilter?: string
+  packageFilter?: string
+} = {}) {
+  const supabase = await createClient()
+  const from = (page - 1) * PAGE_SIZE
+  const to = from + PAGE_SIZE - 1
+
+  let query = supabase
+    .from('customers')
+    .select(`
+      id, name, whatsapp_number, gender, created_at,
+      vouchers (
+        id, customer_id, mikrotik_username, package_id, server, status, payment_status, expiry_date, created_at,
+        packages (id, name, price, duration_days)
+      )
+    `, { count: 'exact' })
+    .order('created_at', { ascending: false })
+
+  // Search: filter di server berdasarkan nama atau nomor WA
+  if (search) {
+    query = query.or(`name.ilike.%${search}%,whatsapp_number.ilike.%${search}%`)
+  }
+
+  // Range pagination
+  query = query.range(from, to)
+
+  const { data, error, count } = await query
+
+  if (error) {
+    console.error('Error fetching customers (paginated):', error)
+    return { data: [], total: 0 }
+  }
+
+  // Filter status & package di sisi server sudah via SQL di atas;
+  // status/package perlu join filter — lakukan post-filter ringan di sini
+  // (hanya dari 50 baris, bukan seluruh tabel)
+  let filtered = data || []
+  if (statusFilter !== 'Semua') {
+    filtered = filtered.filter((c: any) =>
+      c.status === statusFilter ||
+      (c.vouchers && c.vouchers.some((v: any) => v.status === statusFilter))
+    )
+  }
+  if (packageFilter !== 'Semua') {
+    filtered = filtered.filter((c: any) =>
+      c.vouchers && c.vouchers.some((v: any) => v.package_id === packageFilter)
+    )
+  }
+
+  return { data: filtered, total: count || 0 }
 }
 
 export async function getContacts() {
@@ -860,6 +923,54 @@ export async function updateVoucherPaymentStatus(voucherId: string, newStatus: s
       }
     }
   }
+
+  revalidatePath('/dashboard/customers')
+  revalidatePath('/dashboard')
+}
+
+export async function activateVoucher(voucherId: string) {
+  const supabase = await createClient()
+
+  // 1. Get voucher info
+  const { data: v } = await supabase
+    .from('vouchers')
+    .select('*')
+    .eq('id', voucherId)
+    .single()
+
+  if (!v) throw new Error('Voucher tidak ditemukan')
+
+  // 2. Enable user in MikroTik hotspot (set disabled=no)
+  if (v.mikrotik_username) {
+    try {
+      const mtUsers = await mikrotikQuery('/ip/hotspot/user/print', [`?name=${v.mikrotik_username}`]) as any[]
+      if (mtUsers && mtUsers.length > 0) {
+        await mikrotikQuery('/ip/hotspot/user/set', [`=numbers=${mtUsers[0]['.id']}`, '=disabled=no'])
+      } else {
+        // User tidak ada di MikroTik, buat ulang
+        const params = [`=name=${v.mikrotik_username}`]
+        if (v.mikrotik_password) params.push(`=password=${v.mikrotik_password}`)
+        if (v.server) params.push(`=server=${v.server}`)
+        await mikrotikQuery('/ip/hotspot/user/add', params)
+      }
+    } catch (err) {
+      console.error('MikroTik activate error:', err)
+    }
+  }
+
+  // 3. Update status in Supabase to Aktif
+  const { error } = await supabase
+    .from('vouchers')
+    .update({ status: 'Aktif' })
+    .eq('id', voucherId)
+
+  if (error) throw new Error(error.message)
+
+  // 4. Log action
+  try {
+    const { logSystemAction } = await import('@/app/dashboard/sistem/log/actions')
+    await logSystemAction('UPDATE', 'vouchers', voucherId, { ...v, action: 'activate' })
+  } catch (_) {}
 
   revalidatePath('/dashboard/customers')
   revalidatePath('/dashboard')

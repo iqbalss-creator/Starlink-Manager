@@ -1,8 +1,9 @@
 'use client'
 
-import React, { useState, useTransition, useMemo, Fragment, useEffect } from 'react'
+import React, { useState, useTransition, Fragment, useRef, useCallback } from 'react'
+import { useRouter, usePathname } from 'next/navigation'
 import { Customer, Package, Contact } from '@/types'
-import { createCustomer, updateCustomer, deleteCustomer, deleteVoucher, addVouchersToCustomer, syncMikrotikUsers, setVoucherExpiry, payDebt, updateVoucherPaymentStatus } from './actions'
+import { createCustomer, updateCustomer, deleteCustomer, deleteVoucher, addVouchersToCustomer, syncMikrotikUsers, setVoucherExpiry, payDebt, updateVoucherPaymentStatus, activateVoucher, getContacts } from './actions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -19,7 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Plus, Edit, Trash2, Search, Download, Filter, Printer, MessageCircle, RefreshCw, Phone, Ticket, Calendar, Check, X, User, MessageSquare } from 'lucide-react'
+import { Plus, Edit, Trash2, Search, Download, Filter, Printer, MessageCircle, RefreshCw, Phone, Ticket, Calendar, Check, X, User, MessageSquare, Zap } from 'lucide-react'
 import { UpdateExpiryDialog } from '@/components/dashboard/update-expiry-dialog'
 
 // Utility: export CSV
@@ -46,19 +47,29 @@ function exportToCSV(customers: Customer[]) {
 
 const STATUS_OPTIONS = ['Semua', 'Aktif', 'Nonaktif', 'Suspended'] as const
 
-export function CustomerList({ 
-  initialCustomers, 
+export function CustomerList({
+  initialCustomers,
+  totalCustomers,
+  currentPage,
+  currentSearch,
+  currentStatus,
+  currentPackage,
   packages,
-  contacts = [],
   userRole,
-  hotspotServers = []
-}: { 
-  initialCustomers: Customer[], 
-  packages: Package[],
-  contacts?: Contact[],
-  userRole?: string,
+  hotspotServers = [],
+}: {
+  initialCustomers: Customer[]
+  totalCustomers: number
+  currentPage: number
+  currentSearch: string
+  currentStatus: string
+  currentPackage: string
+  packages: Package[]
+  userRole?: string
   hotspotServers?: string[]
 }) {
+  const router = useRouter()
+  const pathname = usePathname()
   const [isPending, startTransition] = useTransition()
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
@@ -66,10 +77,12 @@ export function CustomerList({
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null)
   const [editingExpiryVoucherId, setEditingExpiryVoucherId] = useState<string | null>(null)
   const [editingExpiryValue, setEditingExpiryValue] = useState<string>('')
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<typeof STATUS_OPTIONS[number]>('Semua')
-  const [packageFilter, setPackageFilter] = useState<string>('Semua')
-  const [mtServers, setMtServers] = useState<string[]>(
+  const [waPickerCustomer, setWaPickerCustomer] = useState<Customer | null>(null)
+  const [waPickerContactless, setWaPickerContactless] = useState(false)
+  const [waPickerSelected, setWaPickerSelected] = useState<string[]>([])
+  // searchInput adalah local state; dikirim ke server via URL setelah debounce
+  const [searchInput, setSearchInput] = useState(currentSearch)
+  const [mtServers] = useState<string[]>(
     hotspotServers.length > 0 ? ['all', ...hotspotServers] : ['all', 'hotspot-allstar']
   )
 
@@ -78,22 +91,38 @@ export function CustomerList({
   const [newWhatsApp, setNewWhatsApp] = useState('')
   const [newGender, setNewGender] = useState<string>('Laki-laki')
   const [showContactSuggestions, setShowContactSuggestions] = useState(false)
-  
-  useEffect(() => {
-    // Auto-sync setiap 2 menit (120000 ms) sesuai permintaan.
-    // Interval ini cukup aman untuk CPU MikroTik.
-    const interval = setInterval(() => {
-      startTransition(async () => {
-        try {
-          await syncMikrotikUsers()
-        } catch (e) {
-          console.error("Auto-sync error:", e)
-        }
-      })
-    }, 120000)
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const contactsLoaded = useRef(false)
 
-    return () => clearInterval(interval)
-  }, [])
+  const totalPages = Math.max(1, Math.ceil(totalCustomers / 50))
+
+  // Navigasi server-side via URL — memicu fresh fetch dari Supabase (hanya 50 baris)
+  const navigateTo = useCallback((params: Record<string, string>) => {
+    const url = new URLSearchParams({
+      page: String(currentPage),
+      search: currentSearch,
+      status: currentStatus,
+      pkg: currentPackage,
+      ...params,
+    })
+    if (url.get('search') === '') url.delete('search')
+    if (url.get('status') === 'Semua') url.delete('status')
+    if (url.get('pkg') === 'Semua') url.delete('pkg')
+    if (url.get('page') === '1') url.delete('page')
+    router.push(`${pathname}?${url.toString()}`)
+  }, [router, pathname, currentPage, currentSearch, currentStatus, currentPackage])
+
+  // Debounce search: kirim ke server 400ms setelah berhenti mengetik
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const handleSearchInput = useCallback((value: string) => {
+    setSearchInput(value)
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => {
+      navigateTo({ search: value, page: '1' })
+    }, 400)
+  }, [navigateTo])
+
+  // Auto-sync background dihapus — gunakan tombol "Sync MikroTik" untuk sync manual
 
   const handleSync = async () => {
     startTransition(async () => {
@@ -106,25 +135,8 @@ export function CustomerList({
     })
   }
 
-  // Client-side filter
-  const filtered = useMemo(() => {
-    return initialCustomers.filter(c => {
-      const matchSearch =
-        !search ||
-        c.name.toLowerCase().includes(search.toLowerCase()) ||
-        c.whatsapp_number.includes(search) ||
-        (c.vouchers && c.vouchers.some((v: any) => v.mikrotik_username?.toLowerCase().includes(search.toLowerCase()) || v.comment?.toLowerCase().includes(search.toLowerCase())))
-        
-      const matchStatus = statusFilter === 'Semua' || 
-        c.status === statusFilter || 
-        (c.vouchers && c.vouchers.some((v: any) => v.status === statusFilter))
-
-      const matchPackage = packageFilter === 'Semua' || 
-        (c.vouchers && c.vouchers.some((v: any) => v.package_id === packageFilter))
-
-      return matchSearch && matchStatus && matchPackage
-    })
-  }, [initialCustomers, search, statusFilter, packageFilter])
+  // Tidak ada client-side filter — server sudah mengembalikan data yang tepat
+  // initialCustomers = 50 baris untuk halaman ini saja 
 
   const handleCreate = async (formData: FormData) => {
     startTransition(async () => {
@@ -244,6 +256,71 @@ export function CustomerList({
           alert('Gagal mengubah status: ' + (err as Error).message)
         }
       })
+    }
+  }
+
+  const handleActivateVoucher = (voucherId: string) => {
+    if (userRole === 'reviewer') {
+      alert('Akses ditolak: Reviewer tidak dapat mengaktifkan voucher.')
+      return
+    }
+    if (!confirm('Aktifkan kembali voucher ini? User akan di-enable di MikroTik.')) return
+    startTransition(async () => {
+      try {
+        await activateVoucher(voucherId)
+      } catch (err) {
+        alert('Gagal mengaktifkan voucher: ' + (err as Error).message)
+      }
+    })
+  }
+
+  // Buka modal pilih voucher sebelum kirim WA
+  const openWaPicker = (cust: Customer, contactless: boolean = false) => {
+    const allIds = (cust.vouchers || []).map((v: any) => v.id)
+    setWaPickerCustomer(cust)
+    setWaPickerContactless(contactless)
+    setWaPickerSelected(allIds) // default: semua dipilih
+  }
+
+  // Kirim WA hanya untuk voucher yang dipilih
+  const handleWhatsAppSelected = () => {
+    if (!waPickerCustomer) return
+    const cust = waPickerCustomer
+    const contactless = waPickerContactless
+    const selectedVouchers = (cust.vouchers || []).filter((v: any) => waPickerSelected.includes(v.id))
+    setWaPickerCustomer(null)
+
+    let wa = cust.whatsapp_number.replace(/\D/g, '')
+    if (wa.startsWith('0')) wa = '62' + wa.substring(1)
+
+    let text = `Halo ${cust.name.trim()}, ini detail voucher WiFi kamu:\n\n`
+    let totalHarga = 0
+    let totalTagihan = 0
+
+    selectedVouchers.forEach((v: any, index: number) => {
+      const pkgName = v.packages ? v.packages.name : 'Paket'
+      const username = v.mikrotik_username || '-'
+      const harga = v.packages?.price || 0
+      totalHarga += harga
+      if (v.payment_status === 'Belum Lunas') totalTagihan += harga
+      if (selectedVouchers.length > 1) text += `--- Voucher ${index + 1} ---\n`
+      text += `Paket: *${pkgName}*\nKode Voucher: *${username}*\nHarga: *Rp ${harga.toLocaleString('id-ID')}*\n\n`
+    })
+
+    text += `*Total Pembelian: Rp ${totalHarga.toLocaleString('id-ID')}*\n`
+    if (totalTagihan > 0) {
+      text += `*Total Tagihan (Belum Lunas): Rp ${totalTagihan.toLocaleString('id-ID')}*\n\n`
+    } else {
+      text += `\n`
+    }
+    text += `Selamat menikmati layanan internet kami!\n\n`
+    text += `Pantau sisa voucher dan tagihan Anda di:\n`
+    text += `https://${window.location.host}/portal`
+
+    if (contactless) {
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
+    } else {
+      window.open(`https://wa.me/${wa}?text=${encodeURIComponent(text)}`, '_blank')
     }
   }
 
@@ -422,12 +499,28 @@ export function CustomerList({
     printWindow.document.close()
   }
 
-  const getStatusBadge = (status: string) => {
+  const getStatusBadge = (status: string, voucherId?: string) => {
     switch (status) {
       case 'Aktif':
         return <span className="bg-[#C8FAD6] text-[#007867] px-3 py-1 rounded-full text-xs font-bold">Aktif</span>
       case 'Nonaktif':
-        return <span className="bg-[#F9FAFB] text-[#637381] border border-border px-3 py-1 rounded-full text-xs font-bold">Nonaktif</span>
+        return (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="bg-[#F9FAFB] text-[#637381] border border-border px-3 py-1 rounded-full text-xs font-bold">Nonaktif</span>
+            {voucherId && userRole !== 'reviewer' && (
+              <button
+                type="button"
+                onClick={() => handleActivateVoucher(voucherId)}
+                disabled={isPending}
+                className="inline-flex items-center gap-1 bg-[#007867] hover:bg-[#005249] text-white px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors disabled:opacity-50 cursor-pointer shadow-sm"
+                title="Aktifkan kembali voucher ini"
+              >
+                <Zap className="w-3 h-3" />
+                Aktifkan
+              </button>
+            )}
+          </div>
+        )
       case 'Suspended':
         return <span className="bg-[#FFE7D9] text-[#B71D18] px-3 py-1 rounded-full text-xs font-bold">Suspended</span>
       default:
@@ -479,7 +572,7 @@ export function CustomerList({
         <div className="flex gap-2 flex-wrap">
           <Button
             variant="outline"
-            onClick={() => exportToCSV(filtered)}
+            onClick={() => exportToCSV(initialCustomers)}
             className="gap-2"
           >
             <Download className="w-4 h-4" />
@@ -495,7 +588,14 @@ export function CustomerList({
             Sync MikroTik
           </Button>
           {userRole !== 'reviewer' && (
-            <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+            <Dialog open={isCreateOpen} onOpenChange={(open) => {
+              setIsCreateOpen(open)
+              // Lazy-load contacts saat dialog pertama kali dibuka
+              if (open && !contactsLoaded.current) {
+                contactsLoaded.current = true
+                getContacts().then(data => setContacts(data as Contact[])).catch(() => {})
+              }
+            }}>
               <DialogTrigger className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-9 px-4 py-2 bg-[#00A76F] hover:bg-[#007867] text-white gap-2">
                 <Plus className="w-4 h-4" />
                 Pelanggan Baru
@@ -619,23 +719,23 @@ export function CustomerList({
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Cari nama, WA, username, comment..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
+            value={searchInput}
+            onChange={e => handleSearchInput(e.target.value)}
             className="pl-9"
           />
         </div>
         <div className="flex items-center gap-2">
           <Filter className="h-4 w-4 text-muted-foreground shrink-0" />
           <select
-            value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value as typeof STATUS_OPTIONS[number])}
+            value={currentStatus}
+            onChange={e => navigateTo({ status: e.target.value, page: '1' })}
             className="h-10 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           >
             {STATUS_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
           <select
-            value={packageFilter}
-            onChange={e => setPackageFilter(e.target.value)}
+            value={currentPackage}
+            onChange={e => navigateTo({ pkg: e.target.value, page: '1' })}
             className="h-10 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           >
             <option value="Semua">Semua Paket</option>
@@ -643,7 +743,8 @@ export function CustomerList({
           </select>
         </div>
         <div className="flex items-center text-sm text-muted-foreground">
-          {filtered.length} dari {initialCustomers.length} pelanggan
+          {totalCustomers} pelanggan
+          {totalPages > 1 && <span className="ml-1 text-xs">· hal {currentPage}/{totalPages}</span>}
         </div>
       </div>
 
@@ -662,16 +763,16 @@ export function CustomerList({
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 ? (
+              {initialCustomers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-10 text-center text-muted-foreground">
-                    {search || statusFilter !== 'Semua'
+                    {currentSearch || currentStatus !== 'Semua'
                       ? 'Tidak ada pelanggan yang cocok dengan filter.'
                       : 'Belum ada data pelanggan.'}
                   </td>
                 </tr>
               ) : (
-                filtered.map((cust) => {
+                initialCustomers.map((cust) => {
                   const vouchers = cust.vouchers && cust.vouchers.length > 0 ? cust.vouchers : [null]
                   const rowSpan = vouchers.length
                   return (
@@ -810,7 +911,7 @@ export function CustomerList({
                           </td>
                           <td className="px-6 py-4 align-top">
                             <div className="flex flex-col gap-2 w-fit">
-                              {v ? getStatusBadge(v.status) : '-'}
+                              {v ? getStatusBadge(v.status, v.id) : '-'}
                               {v && v.payment_status && getPaymentStatusBadge(v.payment_status, v.id)}
                             </div>
                           </td>
@@ -836,7 +937,11 @@ export function CustomerList({
                                   <DropdownMenuContent align="end">
                                     <DropdownMenuItem onClick={() => handleWhatsApp(cust)}>
                                       <MessageSquare className="mr-2 h-4 w-4" />
-                                      <span>Kirim WA</span>
+                                      <span>Kirim WA (Semua Voucher)</span>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => openWaPicker(cust)}>
+                                      <Ticket className="mr-2 h-4 w-4" />
+                                      <span>Kirim WA (Pilih Voucher)</span>
                                     </DropdownMenuItem>
                                     <DropdownMenuItem onClick={() => handleWhatsApp(cust, true)}>
                                       <MessageSquare className="mr-2 h-4 w-4" />
@@ -870,6 +975,54 @@ export function CustomerList({
           </table>
         </div>
       </div>
+
+      {/* Pagination Controls */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => navigateTo({ page: String(currentPage - 1) })}
+            disabled={currentPage === 1}
+            className="px-3 py-1.5 rounded-md border border-input text-sm font-medium bg-background hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            ← Prev
+          </button>
+          {Array.from({ length: totalPages }, (_, i) => i + 1)
+            .filter(p => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 2)
+            .reduce<(number | '...')[]>((acc, p, idx, arr) => {
+              if (idx > 0 && (p as number) - (arr[idx - 1] as number) > 1) acc.push('...')
+              acc.push(p)
+              return acc
+            }, [])
+            .map((p, i) =>
+              p === '...' ? (
+                <span key={`ellipsis-${i}`} className="px-2 text-muted-foreground text-sm">…</span>
+              ) : (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => navigateTo({ page: String(p) })}
+                  className={`px-3 py-1.5 rounded-md border text-sm font-medium transition-colors ${
+                    currentPage === p
+                      ? 'bg-[#00A76F] text-white border-[#00A76F]'
+                      : 'border-input bg-background hover:bg-muted'
+                  }`}
+                >
+                  {p}
+                </button>
+              )
+            )
+          }
+          <button
+            type="button"
+            onClick={() => navigateTo({ page: String(currentPage + 1) })}
+            disabled={currentPage === totalPages}
+            className="px-3 py-1.5 rounded-md border border-input text-sm font-medium bg-background hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            Next →
+          </button>
+        </div>
+      )}
 
       {/* Edit Modal */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
@@ -953,6 +1106,87 @@ export function CustomerList({
                 </Button>
               </form>
             )}
+          </div>
+        </DialogContent>
+      </Dialog>
+      {/* Modal Pilih Voucher untuk Kirim WA */}
+      <Dialog open={!!waPickerCustomer} onOpenChange={(open) => { if (!open) setWaPickerCustomer(null) }}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MessageCircle className="w-5 h-5 text-[#00A76F]" />
+              Pilih Voucher yang Dikirim
+            </DialogTitle>
+          </DialogHeader>
+          <div className="py-2">
+            <p className="text-sm text-muted-foreground mb-4">
+              Pilih voucher mana yang akan disertakan dalam pesan WhatsApp ke <span className="font-semibold text-foreground">{waPickerCustomer?.name}</span>.
+            </p>
+            <div className="flex flex-col gap-2 max-h-64 overflow-y-auto pr-1">
+              {(waPickerCustomer?.vouchers || []).map((v: any) => {
+                const isChecked = waPickerSelected.includes(v.id)
+                return (
+                  <label
+                    key={v.id}
+                    className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                      isChecked
+                        ? 'border-[#00A76F] bg-[#00A76F]/5'
+                        : 'border-border bg-muted/30 opacity-60'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => {
+                        setWaPickerSelected(prev =>
+                          isChecked ? prev.filter(id => id !== v.id) : [...prev, v.id]
+                        )
+                      }}
+                      className="w-4 h-4 accent-[#00A76F] rounded"
+                    />
+                    <Ticket className={`w-4 h-4 shrink-0 ${isChecked ? 'text-[#00A76F]' : 'text-muted-foreground'}`} />
+                    <div className="flex flex-col min-w-0">
+                      <span className="font-mono font-bold text-sm leading-none">{v.mikrotik_username}</span>
+                      <span className="text-xs text-muted-foreground mt-0.5">
+                        {v.packages?.name || 'Tanpa Paket'}
+                        {v.packages?.price ? ` · Rp ${v.packages.price.toLocaleString('id-ID')}` : ''}
+                      </span>
+                    </div>
+                    <span className={`ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                      v.status === 'Aktif' ? 'bg-[#C8FAD6] text-[#007867]' : 'bg-muted text-muted-foreground border border-border'
+                    }`}>
+                      {v.status}
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+            <div className="flex items-center justify-between mt-4 pt-3 border-t">
+              <button
+                type="button"
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                onClick={() => {
+                  const allIds = (waPickerCustomer?.vouchers || []).map((v: any) => v.id)
+                  setWaPickerSelected(prev => prev.length === allIds.length ? [] : allIds)
+                }}
+              >
+                {waPickerSelected.length === (waPickerCustomer?.vouchers || []).length ? 'Batal Semua' : 'Pilih Semua'}
+              </button>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => setWaPickerCustomer(null)}>
+                  Batal
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={waPickerSelected.length === 0}
+                  onClick={handleWhatsAppSelected}
+                  className="bg-[#00A76F] hover:bg-[#007867] text-white gap-1.5"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  Kirim ({waPickerSelected.length})
+                </Button>
+              </div>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

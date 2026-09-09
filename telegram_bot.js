@@ -21,14 +21,17 @@ const fs = require('fs')
 const path = require('path')
 
 // ─── CONFIGURATION ──────────────────────────────────────────────────────────
-const ENV_FILE = 'C:\\Project\\.env.local'
-const CONFIG = loadEnv()
-
 function loadEnv() {
+    const envLocal = path.join(__dirname, '.env.local')
+    const envExample = path.join(__dirname, '.env.example')
+    const targetFile = fs.existsSync(envLocal) ? envLocal : (fs.existsSync(envExample) ? envExample : null)
+
     const cfg = {}
-    if (fs.existsSync(ENV_FILE)) {
-        fs.readFileSync(ENV_FILE, 'utf8').split('\n').forEach(line => {
-            const m = line.match(/^([A-Z_]+)=["']?(.+?)["']?\s*$/)
+    if (targetFile) {
+        fs.readFileSync(targetFile, 'utf8').split('\n').forEach(line => {
+            const trimmed = line.trim()
+            if (!trimmed || trimmed.startsWith('#')) return
+            const m = trimmed.match(/^([A-Za-z0-9_]+)=["']?(.+?)["']?\s*$/)
             if (m) cfg[m[1]] = m[2]
         })
     }
@@ -44,6 +47,7 @@ function loadEnv() {
     }
 }
 
+const CONFIG = loadEnv()
 const TELEGRAM_API = `https://api.telegram.org/bot${CONFIG.BOT_TOKEN}`
 let lastUpdateId = 0
 

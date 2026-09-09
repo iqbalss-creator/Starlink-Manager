@@ -5,10 +5,12 @@ const path = require('path');
 
 // Load .env.local
 function loadEnv() {
-  const envPath = path.join(__dirname, '.env.local');
+  const envLocal = path.join(__dirname, '.env.local');
+  const envExample = path.join(__dirname, '.env.example');
+  const targetFile = fs.existsSync(envLocal) ? envLocal : (fs.existsSync(envExample) ? envExample : null);
   const cfg = {};
-  if (fs.existsSync(envPath)) {
-    fs.readFileSync(envPath, 'utf8').split('\n').forEach(line => {
+  if (targetFile) {
+    fs.readFileSync(targetFile, 'utf8').split('\n').forEach(line => {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith('#')) return;
       const m = trimmed.match(/^([A-Za-z0-9_]+)=["']?(.+?)["']?\s*$/);

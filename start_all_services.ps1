@@ -6,6 +6,11 @@ $env:PM2_HOME = "C:\Users\Lab Iqbal\.pm2"
 
 Set-Location -Path $projectDir
 
+# Auto-create .env.local from .env.example if missing
+if (-not (Test-Path "$projectDir\.env.local") -and (Test-Path "$projectDir\.env.example")) {
+    Copy-Item "$projectDir\.env.example" "$projectDir\.env.local" -Force
+}
+
 $pm2 = "$nodeDir\pm2.cmd"
 $node = "$nodeDir\node.exe"
 

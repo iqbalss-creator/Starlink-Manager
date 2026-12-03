@@ -38,9 +38,9 @@ function loadEnv() {
     return {
         BOT_TOKEN: cfg.TELEGRAM_BOT_TOKEN || '',
         CHAT_ID: cfg.TELEGRAM_CHAT_ID || '',
-        MT_HOST: cfg.MIKROTIK_HOST || '10.8.0.2',
+        MT_HOST: cfg.MIKROTIK_HOST || '10.10.5.1',
         MT_PORT: parseInt(cfg.MIKROTIK_PORT || '8728'),
-        MT_USER: cfg.MIKROTIK_USER || 'admin',
+        MT_USER: cfg.MIKROTIK_USER || 'allstar',
         MT_PASS: cfg.MIKROTIK_PASS || '',
         SUPABASE_URL: cfg.NEXT_PUBLIC_SUPABASE_URL || '',
         SUPABASE_KEY: cfg.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
@@ -58,12 +58,12 @@ const userState = {}
 
 const MAIN_KEYBOARD = {
     keyboard: [
-        [{ text: '🔍 Cari Voucher' }, { text: '⚡ User Aktif' }],
-        [{ text: '📊 Status Router' }, { text: '👥 Semua User' }],
-        [{ text: '📈 Bandwidth' }, { text: '💾 Backup Sekarang' }],
-        [{ text: '📦 Last Backup' }, { text: '🏥 Health Check' }],
-        [{ text: '📋 Laporan' }, { text: '📜 Log Router' }],
-        [{ text: '❓ Bantuan' }]
+        [{ text: '🔍 Cari Voucher' }, { text: '🎫 Buat Voucher' }],
+        [{ text: '⚡ User Aktif' }, { text: '👥 Semua User' }],
+        [{ text: '📊 Status Router' }, { text: '📈 Bandwidth' }],
+        [{ text: '💾 Backup Sekarang' }, { text: '📦 Last Backup' }],
+        [{ text: '🏥 Health Check' }, { text: '📋 Laporan' }],
+        [{ text: '📜 Log Router' }, { text: '❓ Bantuan' }]
     ],
     resize_keyboard: true,
     persistent: true
@@ -551,32 +551,148 @@ async function getVoucherTimeline(username, mtUser, activeSession, dbVoucher) {
     }
 }
 
+async function findCustomerByName(nameQuery) {
+    if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY || !nameQuery) return null
+    try {
+        const q = nameQuery.trim()
+        if (q.length < 2) return null
+
+        // 1. Coba exact match terlebih dahulu
+        const exactRes = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/customers?name=ilike.${encodeURIComponent(q)}&select=id,name,whatsapp_number&order=created_at.desc&limit=1`, {
+            headers: {
+                'apikey': CONFIG.SUPABASE_KEY,
+                'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}`
+            }
+        })
+        if (exactRes.ok) {
+            const exactData = await exactRes.json()
+            if (exactData && exactData.length > 0) return exactData[0]
+        }
+
+        // 2. Coba partial match jika exact tidak ditemukan
+        const partialRes = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/customers?name=ilike.*${encodeURIComponent(q)}*&select=id,name,whatsapp_number&order=created_at.desc&limit=1`, {
+            headers: {
+                'apikey': CONFIG.SUPABASE_KEY,
+                'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}`
+            }
+        })
+        if (partialRes.ok) {
+            const partialData = await partialRes.json()
+            if (partialData && partialData.length > 0) return partialData[0]
+        }
+    } catch (e) {
+        console.error('Error findCustomerByName:', e.message)
+    }
+    return null
+}
+
+async function getCustomerById(customerId) {
+    if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY || !customerId) return null
+    try {
+        const res = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/customers?id=eq.${encodeURIComponent(customerId)}&select=id,name,whatsapp_number,vouchers(mikrotik_username,status,payment_status,package_id,packages(name,price))`, {
+            headers: {
+                'apikey': CONFIG.SUPABASE_KEY,
+                'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}`
+            }
+        })
+        if (res.ok) {
+            const data = await res.json()
+            if (data && data.length > 0) return data[0]
+        }
+    } catch (e) {
+        console.error('Error getCustomerById:', e.message)
+    }
+    return null
+}
+
+async function renderCustomerDetailCard(chatId, cust) {
+    const vouchers = cust.vouchers || []
+    let text = `👤 <b>INFORMASI PELANGGAN</b>\n`
+    text += `━━━━━━━━━━━━━━━━━━━━━\n`
+    text += `👤 <b>Nama:</b> <b>${cust.name}</b>\n`
+    text += `📱 <b>WhatsApp:</b> <code>${cust.whatsapp_number || '-'}</code>\n`
+    text += `📦 <b>Total Voucher:</b> ${vouchers.length} voucher\n\n`
+
+    if (vouchers.length > 0) {
+        text += `📋 <b>Daftar Voucher:</b>\n`
+        vouchers.slice(0, 8).forEach((v, i) => {
+            const pkgName = v.packages?.name || 'Paket'
+            const isLunas = v.payment_status === 'Lunas' ? '🟢 Lunas' : '🔴 Belum Lunas'
+            const statusIcon = v.status === 'Aktif' ? '⚡' : (v.status === 'Belum Digunakan' ? '🆕' : '⚪')
+            text += `${i + 1}. ${statusIcon} <code>${v.mikrotik_username}</code> (${pkgName} | ${isLunas})\n`
+        })
+        if (vouchers.length > 8) text += `<i>... dan ${vouchers.length - 8} voucher lainnya.</i>\n`
+    } else {
+        text += `<i>Belum ada voucher yang tersimpan untuk pelanggan ini.</i>\n`
+    }
+
+    text += `━━━━━━━━━━━━━━━━━━━━━`
+
+    const inlineKeyboard = [
+        [{ text: `➕ Buat Voucher untuk ${cust.name}`, callback_data: `bv_cust_${cust.id}` }]
+    ]
+
+    if (vouchers.length > 0) {
+        // Tampilkan tombol cek detail voucher maks 6 voucher (2 per baris)
+        for (let i = 0; i < Math.min(vouchers.length, 6); i += 2) {
+            const row = []
+            const v1 = vouchers[i]
+            row.push({ text: `🔎 ${v1.mikrotik_username}`, callback_data: `vc_detail_${v1.mikrotik_username}` })
+            if (i + 1 < Math.min(vouchers.length, 6)) {
+                const v2 = vouchers[i + 1]
+                row.push({ text: `🔎 ${v2.mikrotik_username}`, callback_data: `vc_detail_${v2.mikrotik_username}` })
+            }
+            inlineKeyboard.push(row)
+        }
+    }
+
+    inlineKeyboard.push([{ text: '🔍 Cari Pelanggan / Voucher Lain', callback_data: 'cmd_prompt_search' }])
+
+    return sendMessage(chatId, text, { inline_keyboard: inlineKeyboard })
+}
+
 // ─── VOUCHER SEARCH ENGINE (MIKROTIK + DATABASE) ────────────────────────────
 
 async function handleVoucherSearch(chatId, searchQuery) {
     const q = searchQuery.trim()
     if (!q) {
-        return sendMessage(chatId, 'Silakan masukkan kode voucher atau nama user yang ingin dicari.\nContoh: <code>/voucher user01</code> atau <code>/cari 1234</code>')
+        return sendMessage(chatId, 'Silakan masukkan kode voucher atau nama pelanggan yang ingin dicari.\nContoh: <code>/voucher user01</code> atau <code>/cari Safii</code>')
     }
 
-    await sendMessage(chatId, `🔍 Sedang mencari voucher: <code>${q}</code> ...`, null)
+    await sendMessage(chatId, `🔍 Sedang mencari: <code>${q}</code> ...`, null)
 
     try {
         // 1. Ambil data dari MikroTik
         const mtUsers = await mikrotikQuery('/ip/hotspot/user/print')
         const mtActive = await mikrotikQuery('/ip/hotspot/active/print')
 
-        // Cari yang cocok di MikroTik
+        // Cari yang cocok di MikroTik (username atau comment mikhmon)
         const matchedMt = mtUsers.filter(u => 
             (u.name && u.name.toLowerCase().includes(q.toLowerCase())) ||
             (u.comment && u.comment.toLowerCase().includes(q.toLowerCase()))
         )
 
-        // 2. Ambil data dari Database Supabase
+        // 2. Ambil data dari Database Supabase (Customers & Vouchers)
+        let matchedCustomers = []
         let dbVoucher = null
+
         if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_KEY) {
+            // A. Cari Pelanggan berdasarkan Nama atau Nomor WhatsApp
             try {
-                const res = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/vouchers?mikrotik_username=ilike.*${encodeURIComponent(q)}*&select=*,packages(name,price),agents(name),customers(name,whatsapp_number)`, {
+                const custRes = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/customers?or=(name.ilike.*${encodeURIComponent(q)}*,whatsapp_number.ilike.*${encodeURIComponent(q)}*)&select=id,name,whatsapp_number,vouchers(mikrotik_username,status,payment_status,package_id,packages(name,price))&limit=8`, {
+                    headers: {
+                        'apikey': CONFIG.SUPABASE_KEY,
+                        'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}`
+                    }
+                })
+                if (custRes.ok) {
+                    matchedCustomers = await custRes.json()
+                }
+            } catch (e) { console.error('Error search customers:', e.message) }
+
+            // B. Cari Voucher berdasarkan mikrotik_username
+            try {
+                const res = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/vouchers?mikrotik_username=ilike.*${encodeURIComponent(q)}*&select=*,packages(name,price),agents(name),customers(id,name,whatsapp_number)`, {
                     headers: {
                         'apikey': CONFIG.SUPABASE_KEY,
                         'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}`
@@ -586,15 +702,30 @@ async function handleVoucherSearch(chatId, searchQuery) {
                     const data = await res.json()
                     if (data && data.length > 0) dbVoucher = data[0]
                 }
-            } catch (e) {}
+            } catch (e) { console.error('Error search db vouchers:', e.message) }
         }
 
-        // Jika tidak ditemukan di manapun
-        if (matchedMt.length === 0 && !dbVoucher) {
-            return sendMessage(chatId, `❌ Voucher dengan kode <code>${q}</code> <b>tidak ditemukan</b> di MikroTik maupun Database.`, MAIN_KEYBOARD)
+        // KASUS 1: Tidak ditemukan di manapun -> TAMPILKAN OPSI LANGSUNG BUAT VOUCHER
+        if (matchedMt.length === 0 && !dbVoucher && matchedCustomers.length === 0) {
+            const inlineKeyboard = {
+                inline_keyboard: [
+                    [{ text: `🎫 Buat Voucher untuk "${q}"`, callback_data: `bv_prefill_${encodeURIComponent(q)}` }],
+                    [{ text: '🔍 Cari Lagi', callback_data: 'cmd_prompt_search' }]
+                ]
+            }
+            return sendMessage(chatId, `❌ Data dengan kata kunci <code>${q}</code> <b>tidak ditemukan</b> di MikroTik maupun Database.`, inlineKeyboard)
         }
 
-        // Jika ditemukan 1 atau cocok persis
+        // KASUS 2: Ditemukan Pelanggan berdasarkan Nama
+        const exactCust = matchedCustomers.find(c => c.name.toLowerCase() === q.toLowerCase())
+        if (exactCust) {
+            return renderCustomerDetailCard(chatId, exactCust)
+        }
+        if (matchedCustomers.length === 1 && !dbVoucher && (matchedMt.length === 0 || !matchedMt.some(u => u.name.toLowerCase() === q.toLowerCase()))) {
+            return renderCustomerDetailCard(chatId, matchedCustomers[0])
+        }
+
+        // KASUS 3: Ditemukan 1 Voucher MikroTik atau cocok persis
         if (matchedMt.length === 1 || (matchedMt.length > 1 && matchedMt.some(u => u.name.toLowerCase() === q.toLowerCase()))) {
             const u = matchedMt.find(item => item.name.toLowerCase() === q.toLowerCase()) || matchedMt[0]
             const activeSession = mtActive.find(a => a.user === u.name)
@@ -604,7 +735,7 @@ async function handleVoucherSearch(chatId, searchQuery) {
             return renderVoucherDetailCard(chatId, u, activeSession, dbVoucher, timeline, deviceInfo)
         }
 
-        // Jika ditemukan banyak kecocokan (lebih dari 1)
+        // KASUS 4: Ditemukan banyak voucher di MikroTik
         if (matchedMt.length > 1) {
             let text = `🔍 Ditemukan <b>${matchedMt.length}</b> voucher yang cocok dengan "<code>${q}</code>":\n\n`
             const inlineButtons = []
@@ -616,19 +747,51 @@ async function handleVoucherSearch(chatId, searchQuery) {
                 inlineButtons.push([{ text: `🔎 Detail ${u.name}`, callback_data: `vc_detail_${u.name}` }])
             })
 
+            if (matchedCustomers.length > 0) {
+                text += `\n👤 <b>Pelanggan Terkait:</b>\n`
+                matchedCustomers.slice(0, 3).forEach(c => {
+                    text += `• <b>${c.name}</b> (WA: <code>${c.whatsapp_number || '-'}</code>)\n`
+                    inlineButtons.push([
+                        { text: `👤 ${c.name}`, callback_data: `view_cust_${c.id}` },
+                        { text: `➕ Buat Voucher`, callback_data: `bv_cust_${c.id}` }
+                    ])
+                })
+            }
+
+            inlineButtons.push([{ text: `🎫 Buat Voucher Baru untuk "${q}"`, callback_data: `bv_prefill_${encodeURIComponent(q)}` }])
+
             if (matchedMt.length > 8) text += `\n<i>... dan ${matchedMt.length - 8} voucher lainnya.</i>`
 
             return sendMessage(chatId, text, { inline_keyboard: inlineButtons })
         }
 
-        // Jika hanya ada di Database
+        // KASUS 5: Ditemukan banyak Pelanggan di Database (dan tidak ada voucher spesifik)
+        if (matchedCustomers.length > 1 && matchedMt.length === 0) {
+            let text = `👤 Ditemukan <b>${matchedCustomers.length}</b> pelanggan yang cocok dengan "<code>${q}</code>":\n\n`
+            const inlineButtons = []
+
+            matchedCustomers.forEach((c, idx) => {
+                text += `${idx + 1}. 👤 <b>${c.name}</b> (WA: <code>${c.whatsapp_number || '-'}</code> | ${c.vouchers?.length || 0} vc)\n`
+                inlineButtons.push([
+                    { text: `👤 ${c.name}`, callback_data: `view_cust_${c.id}` },
+                    { text: `➕ Buat Voucher`, callback_data: `bv_cust_${c.id}` }
+                ])
+            })
+
+            inlineButtons.push([{ text: `🎫 Buat Voucher Pelanggan Baru "${q}"`, callback_data: `bv_prefill_${encodeURIComponent(q)}` }])
+
+            return sendMessage(chatId, text, { inline_keyboard: inlineButtons })
+        }
+
+        // KASUS 6: Hanya ada di Database Vouchers
         if (dbVoucher && matchedMt.length === 0) {
             const timeline = await getVoucherTimeline(dbVoucher.mikrotik_username, null, null, dbVoucher)
             return renderDbOnlyVoucherCard(chatId, dbVoucher, timeline)
         }
 
     } catch (e) {
-        await sendMessage(chatId, `❌ Error saat mencari voucher: ${e.message}`, MAIN_KEYBOARD)
+        console.error('Error search:', e)
+        await sendMessage(chatId, `❌ Error saat mencari: ${e.message}`, MAIN_KEYBOARD)
     }
 }
 
@@ -659,20 +822,26 @@ function renderVoucherDetailCard(chatId, mtUser, activeSession, dbVoucher, timel
         if (deviceInfo.hostName) {
             text += `• Nama Perangkat: <b>${deviceInfo.hostName}</b>\n`
         }
-        if (deviceInfo.osFormatted && (!deviceInfo.hostName || !deviceInfo.hostName.toLowerCase().includes(deviceInfo.osFormatted.toLowerCase()))) {
-            text += `• Sistem Operasi: <b>${deviceInfo.osFormatted}</b>\n`
+        if (deviceInfo.ipAddress) {
+            text += `• IP Address: <code>${deviceInfo.ipAddress}</code>\n`
         }
         if (deviceInfo.macAddress) {
             text += `• MAC Address: <code>${deviceInfo.macAddress}</code>\n`
         }
-        if (deviceInfo.ipAddress) {
-            text += `• IP Address: <code>${deviceInfo.ipAddress}</code>\n`
+        if (deviceInfo.vendor) {
+            text += `• Manufaktur / Brand: <b>${deviceInfo.vendor}</b>\n`
         }
-        if (deviceInfo.loginBy) {
-            text += `• Metode Login: ${deviceInfo.loginBy}\n`
+        if (deviceInfo.deviceModel) {
+            text += `• Model / Tipe: <b>${deviceInfo.deviceModel}</b>\n`
         }
-        if (deviceInfo.lastSeen && !isOnline) {
-            text += `• Terakhir Terlihat: ${deviceInfo.lastSeen}\n`
+        if (deviceInfo.os) {
+            text += `• Sistem Operasi: <b>${deviceInfo.os}</b>\n`
+        }
+        if (deviceInfo.status) {
+            text += `• Status Perangkat: ${deviceInfo.status}\n`
+        }
+        if (deviceInfo.dhcpLeaseTime) {
+            text += `• Sewa DHCP: <i>${deviceInfo.dhcpLeaseTime}</i>\n`
         }
         text += `\n`
     }
@@ -715,16 +884,24 @@ function renderVoucherDetailCard(chatId, mtUser, activeSession, dbVoucher, timel
 
     text += `━━━━━━━━━━━━━━━━━━━━━`
 
-    const inlineBtns = [
-        [
-            { text: isDisabled ? '🟢 Aktifkan' : '🔴 Nonaktifkan', callback_data: `vc_toggle_${mtUser.name}_${isDisabled ? 'enable' : 'disable'}` },
-            isOnline ? { text: '⚡ Kick User', callback_data: `vc_kick_${mtUser.name}` } : { text: '🔄 Refresh', callback_data: `vc_detail_${mtUser.name}` }
-        ],
-        [
-            { text: '🗑️ Hapus Voucher', callback_data: `vc_del_${mtUser.name}` },
-            { text: '🔍 Cari Voucher Lain', callback_data: 'cmd_prompt_search' }
-        ]
-    ]
+    const inlineBtns = []
+
+    if (dbVoucher && dbVoucher.customers && dbVoucher.customers.name) {
+        const cId = dbVoucher.customer_id || dbVoucher.customers.id
+        inlineBtns.push([
+            { text: `➕ Tambah Voucher untuk ${dbVoucher.customers.name}`, callback_data: `bv_cust_${cId}` }
+        ])
+    }
+
+    inlineBtns.push([
+        { text: isDisabled ? '🟢 Aktifkan' : '🔴 Nonaktifkan', callback_data: `vc_toggle_${mtUser.name}_${isDisabled ? 'enable' : 'disable'}` },
+        isOnline ? { text: '⚡ Kick User', callback_data: `vc_kick_${mtUser.name}` } : { text: '🔄 Refresh', callback_data: `vc_detail_${mtUser.name}` }
+    ])
+
+    inlineBtns.push([
+        { text: '🗑️ Hapus Voucher', callback_data: `vc_del_${mtUser.name}` },
+        { text: '🔍 Cari Voucher Lain', callback_data: 'cmd_prompt_search' }
+    ])
 
     return sendMessage(chatId, text, { inline_keyboard: inlineBtns })
 }
@@ -755,6 +932,367 @@ function renderDbOnlyVoucherCard(chatId, dbVoucher, timeline) {
     return sendMessage(chatId, text, MAIN_KEYBOARD)
 }
 
+// ─── CUSTOMER VOUCHER GENERATOR (STARLINK MANAGER STANDARD) ────────────────
+
+async function getAvailablePackages() {
+    if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_KEY) return []
+    try {
+        const res = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/packages?select=id,name,price,duration_days&order=price.asc`, {
+            headers: {
+                'apikey': CONFIG.SUPABASE_KEY,
+                'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}`
+            }
+        })
+        if (res.ok) {
+            const data = await res.json()
+            return data || []
+        }
+    } catch (e) {
+        console.error('Error getAvailablePackages:', e.message)
+    }
+    return []
+}
+
+async function sendPackageSelectionPrompt(chatId, { title, subtitle, showChangeWa = false, customerId = null }) {
+    const pkgs = await getAvailablePackages()
+    if (!pkgs || pkgs.length === 0) {
+        delete userState[chatId]
+        return sendMessage(chatId, `❌ Gagal memuat daftar paket dari database.`, MAIN_KEYBOARD)
+    }
+
+    const displayPkgs = pkgs.filter(p => !['irul', 'tamu', 'Pemasangan-Baru'].includes(p.name))
+    const listToUse = displayPkgs.length > 0 ? displayPkgs : pkgs
+
+    const rows = []
+    for (let i = 0; i < listToUse.length; i += 2) {
+        const row = []
+        const p1 = listToUse[i]
+        row.push({ text: `⚡ ${p1.name} (Rp ${p1.price.toLocaleString('id-ID')})`, callback_data: `bv_pkg_${p1.id}` })
+        if (i + 1 < listToUse.length) {
+            const p2 = listToUse[i + 1]
+            row.push({ text: `⚡ ${p2.name} (Rp ${p2.price.toLocaleString('id-ID')})`, callback_data: `bv_pkg_${p2.id}` })
+        }
+        rows.push(row)
+    }
+
+    const actionRow = []
+    if (showChangeWa) {
+        actionRow.push({ text: '✏️ Ganti No. WA', callback_data: `bv_edit_wa_${customerId || 'custom'}` })
+    }
+    actionRow.push({ text: '❌ Batal', callback_data: 'bv_cancel' })
+    rows.push(actionRow)
+
+    const fullText = `${title}\n\n${subtitle}`
+    return sendMessage(chatId, fullText, { inline_keyboard: rows })
+}
+
+async function handleCreateVoucherWizardStep(chatId, text) {
+    const state = userState[chatId]
+    if (!state) return
+
+    if (state.step === 'name') {
+        const name = text.trim()
+        if (name.length < 2) {
+            return sendMessage(chatId, `⚠️ Nama terlalu pendek (minimal 2 huruf).\nSilakan ketik ulang nama pelanggan:\n<i>(Ketik /batal untuk membatalkan)</i>`, { force_reply: true })
+        }
+
+        // Cek apakah pelanggan sudah terdaftar di database Supabase!
+        const existingCust = await findCustomerByName(name)
+        if (existingCust && existingCust.whatsapp_number && existingCust.whatsapp_number !== '-' && existingCust.whatsapp_number.replace(/\D/g, '').length >= 5) {
+            state.name = existingCust.name
+            state.whatsapp = existingCust.whatsapp_number
+            state.customerId = existingCust.id
+            state.step = 'package'
+
+            return sendPackageSelectionPrompt(chatId, {
+                title: `✅ <b>Pelanggan Terdaftar Ditemukan!</b>`,
+                subtitle: `👤 Nama: <b>${existingCust.name}</b>\n📱 WhatsApp: <code>${existingCust.whatsapp_number}</code>\n<i>(Nomor WhatsApp otomatis digunakan, Anda tidak perlu mengisi ulang)</i>\n\n📦 <b>Silakan Pilih Paket Internet:</b>`,
+                showChangeWa: true,
+                customerId: existingCust.id
+            })
+        }
+
+        state.name = name
+        state.step = 'wa'
+        return sendMessage(chatId, `📱 <b>Langkah 2/3 untuk ${name}:</b>\nMasukkan <b>Nomor WhatsApp</b> pelanggan:\n<i>(Contoh: 081234567890 atau ketik <code>-</code> jika tanpa WA)</i>\n\n<i>Ketik /batal untuk membatalkan.</i>`, { force_reply: true })
+    }
+
+    if (state.step === 'wa') {
+        const rawWa = text.trim()
+        const cleanDigits = rawWa.replace(/\D/g, '')
+        if (rawWa !== '-' && cleanDigits.length < 5) {
+            return sendMessage(chatId, `⚠️ Nomor WhatsApp tidak valid. Masukkan minimal 5 digit atau ketik <code>-</code> jika tanpa WA:`, { force_reply: true })
+        }
+        state.whatsapp = rawWa === '-' ? '-' : cleanDigits
+        state.step = 'package'
+
+        return sendPackageSelectionPrompt(chatId, {
+            title: `📦 <b>Langkah 3/3 untuk ${state.name}:</b>`,
+            subtitle: `Pilih <b>Paket Internet</b> yang diinginkan:`,
+            showChangeWa: false
+        })
+    }
+}
+
+async function executeCreateCustomerVoucher(chatId, { name, whatsapp = '-', packageId = null, packageInput = null, paymentStatus = 'Lunas', customerId = null }) {
+    try {
+        if (!name || name.trim().length < 2) {
+            return sendMessage(chatId, '❌ Nama pelanggan tidak valid (minimal 2 karakter).', MAIN_KEYBOARD)
+        }
+
+        const pkgs = await getAvailablePackages()
+        if (!pkgs || pkgs.length === 0) {
+            return sendMessage(chatId, '❌ Gagal memuat daftar paket dari database Supabase.', MAIN_KEYBOARD)
+        }
+
+        let selectedPkg = null
+        if (packageId) {
+            selectedPkg = pkgs.find(p => p.id === packageId)
+        } else if (packageInput) {
+            const q = packageInput.toLowerCase().trim().replace(/\s+/g, '-')
+            selectedPkg = pkgs.find(p => p.name.toLowerCase() === q || p.name.toLowerCase().replace(/-/g, '') === q.replace(/-/g, ''))
+            if (!selectedPkg) {
+                selectedPkg = pkgs.find(p => p.name.toLowerCase().includes(q))
+            }
+        }
+
+        if (!selectedPkg) {
+            const pkgNames = pkgs.map(p => `• <code>${p.name}</code> (Rp ${p.price.toLocaleString('id-ID')})`).join('\n')
+            return sendMessage(chatId, `❌ Paket <b>${packageInput || ''}</b> tidak ditemukan.\n\n<b>Paket yang tersedia:</b>\n${pkgNames}\n\n<i>Contoh ketik:</i>\n<code>/buat ${name} ${whatsapp} 1-hari</code>`, MAIN_KEYBOARD)
+        }
+
+        // 1. Format username standar Starlink Manager:
+        // 3 huruf pertama nama + 3 digit terakhir WA + nomor urut suffix
+        let cleanName = name.substring(0, 3).toLowerCase().replace(/[^a-z]/g, '')
+        while (cleanName.length < 3) cleanName += 'x'
+        const cleanWa = (whatsapp || '').replace(/\D/g, '')
+        const last3 = cleanWa.length >= 3 ? cleanWa.substring(cleanWa.length - 3) : '000'
+        const prefix = `${cleanName}${last3}`
+
+        // 2. Ambil user existing dari DB dan MikroTik untuk mencegah duplikasi
+        const existingUsernames = new Set()
+        try {
+            const dbRes = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/vouchers?mikrotik_username=ilike.${encodeURIComponent(prefix)}*&select=mikrotik_username`, {
+                headers: {
+                    'apikey': CONFIG.SUPABASE_KEY,
+                    'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}`
+                }
+            })
+            if (dbRes.ok) {
+                const dbVouchers = await dbRes.json()
+                ;(dbVouchers || []).forEach(v => existingUsernames.add((v.mikrotik_username || '').toLowerCase()))
+            }
+        } catch (e) { console.error('Error fetch db vouchers for prefix:', e.message) }
+
+        try {
+            const mtUsersList = await mikrotikQuery('/ip/hotspot/user/print')
+            ;(mtUsersList || []).forEach(u => existingUsernames.add((u.name || '').toLowerCase()))
+        } catch (e) { console.error('Error fetch mt users for prefix:', e.message) }
+
+        let currentSuffix = 1
+        let username = `${prefix}${currentSuffix}`
+        while (existingUsernames.has(username.toLowerCase())) {
+            currentSuffix++
+            username = `${prefix}${currentSuffix}`
+        }
+        const password = username
+
+        const today = new Date()
+        const months = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec']
+        const mikhmonDate = `${months[today.getMonth()]}/${today.getDate().toString().padStart(2, '0')}/${today.getFullYear()}`
+        const shortCleanName = name.trim().substring(0, 5).toLowerCase().replace(/[^a-z0-9]/g, '')
+        const commentStr = `vc-${mikhmonDate}-${shortCleanName}`
+
+        // 3. Masukkan ke MikroTik Hotspot
+        try {
+            await mikrotikQuery('/ip/hotspot/user/add', [
+                `=name=${username}`,
+                `=password=${password}`,
+                `=profile=${selectedPkg.name}`,
+                `=server=all`,
+                `=comment=${commentStr}`
+            ])
+        } catch (err) {
+            const errMsg = err?.message || ''
+            if (errMsg.includes('already have user') || errMsg.includes('already exists') || errMsg.includes('failure')) {
+                await mikrotikQuery('/ip/hotspot/user/set', [
+                    `=numbers=${username}`,
+                    `=password=${password}`,
+                    `=profile=${selectedPkg.name}`,
+                    `=server=all`,
+                    `=comment=${commentStr}`,
+                    `=disabled=no`
+                ])
+            } else {
+                throw new Error(`Gagal membuat user di MikroTik: ${errMsg}`)
+            }
+        }
+
+        // 4. Hubungkan atau Buat Data Customer di Supabase
+        let finalCustomerId = customerId || null
+        try {
+            if (!finalCustomerId) {
+                let foundCust = null
+                if (cleanWa.length >= 6) {
+                    const searchRes = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/customers?whatsapp_number=ilike.*${encodeURIComponent(cleanWa.slice(-8))}*&select=id,name,whatsapp_number`, {
+                        headers: { 'apikey': CONFIG.SUPABASE_KEY, 'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}` }
+                    })
+                    if (searchRes.ok) {
+                        const custs = await searchRes.json()
+                        if (custs && custs.length > 0) foundCust = custs[0]
+                    }
+                }
+                if (!foundCust) {
+                    const nameRes = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/customers?name=ilike.${encodeURIComponent(name.trim())}&select=id,name,whatsapp_number`, {
+                        headers: { 'apikey': CONFIG.SUPABASE_KEY, 'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}` }
+                    })
+                    if (nameRes.ok) {
+                        const custs = await nameRes.json()
+                        if (custs && custs.length > 0) foundCust = custs[0]
+                    }
+                }
+
+                if (foundCust) {
+                    finalCustomerId = foundCust.id
+                    // Jika pelanggan belum punya nomor WA dan user mengisi nomor valid, perbarui di DB
+                    if ((!foundCust.whatsapp_number || foundCust.whatsapp_number === '-') && cleanWa.length >= 8) {
+                        await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/customers?id=eq.${foundCust.id}`, {
+                            method: 'PATCH',
+                            headers: {
+                                'apikey': CONFIG.SUPABASE_KEY,
+                                'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}`,
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({ whatsapp_number: whatsapp.trim() })
+                        }).catch(() => {})
+                    }
+                } else {
+                    const createRes = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/customers`, {
+                        method: 'POST',
+                        headers: {
+                            'apikey': CONFIG.SUPABASE_KEY,
+                            'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}`,
+                            'Content-Type': 'application/json',
+                            'Prefer': 'return=representation'
+                        },
+                        body: JSON.stringify([{
+                            name: name.trim(),
+                            whatsapp_number: whatsapp.trim() || '-',
+                            gender: null
+                        }])
+                    })
+                    if (createRes.ok) {
+                        const created = await createRes.json()
+                        if (created && created.length > 0) finalCustomerId = created[0].id
+                    }
+                }
+            }
+        } catch (e) {
+            console.error('Error create customer in Supabase:', e.message)
+        }
+
+        // 5. Simpan ke tabel vouchers Supabase
+        try {
+            await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/vouchers`, {
+                method: 'POST',
+                headers: {
+                    'apikey': CONFIG.SUPABASE_KEY,
+                    'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}`,
+                    'Content-Type': 'application/json',
+                    'Prefer': 'return=representation'
+                },
+                body: JSON.stringify([{
+                    customer_id: finalCustomerId,
+                    mikrotik_username: username,
+                    package_id: selectedPkg.id,
+                    server: 'all',
+                    status: 'Belum Digunakan',
+                    payment_status: paymentStatus,
+                    comment: commentStr,
+                    expiry_date: null
+                }])
+            })
+        } catch (e) {
+            console.error('Error insert voucher to Supabase:', e.message)
+        }
+
+        // 6. Jika Lunas dan harga > 0, catat transaksi ke payments
+        if (paymentStatus === 'Lunas' && selectedPkg.price > 0 && finalCustomerId) {
+            try {
+                await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/payments`, {
+                    method: 'POST',
+                    headers: {
+                        'apikey': CONFIG.SUPABASE_KEY,
+                        'Authorization': `Bearer ${CONFIG.SUPABASE_KEY}`,
+                        'Content-Type': 'application/json',
+                        'Prefer': 'return=representation'
+                    },
+                    body: JSON.stringify([{
+                        customer_id: customerId,
+                        amount: selectedPkg.price,
+                        payment_date: new Date().toISOString(),
+                        method: 'Tunai',
+                        notes: `Pembelian Voucher: ${username}`
+                    }])
+                })
+            } catch (e) {
+                console.error('Error record payment:', e.message)
+            }
+        }
+
+        // 7. Siapkan Format Template Pesan Pelanggan (Sesuai Starlink Manager)
+        const custName = name.trim()
+        const hargaStr = (selectedPkg.price || 0).toLocaleString('id-ID')
+        const isLunas = paymentStatus === 'Lunas'
+
+        let waText = `Halo ${custName}, ini detail voucher WiFi kamu:\n\n`
+        waText += `Paket: *${selectedPkg.name}*\n`
+        waText += `Kode Voucher: *${username}*\n`
+        waText += `Harga: *Rp ${hargaStr}*\n\n`
+        waText += `*Total Pembelian: Rp ${hargaStr}*\n`
+        if (!isLunas) {
+            waText += `*Total Tagihan (Belum Lunas): Rp ${hargaStr}*\n\n`
+        } else {
+            waText += `\n`
+        }
+        waText += `Selamat menikmati layanan internet kami!\n\n`
+        waText += `Pantau sisa voucher dan tagihan Anda di:\n`
+        waText += `https://allstar.my.id/portal`
+
+        let waTarget = cleanWa
+        if (waTarget.startsWith('0')) waTarget = '62' + waTarget.substring(1)
+        const waUrl = waTarget.length >= 8 
+            ? `https://wa.me/${waTarget}?text=${encodeURIComponent(waText)}`
+            : `https://wa.me/?text=${encodeURIComponent(waText)}`
+
+        let replyHtml = `✅ <b>VOUCHER BERHASIL DIBUAT!</b> 🎫\n\n`
+        replyHtml += `👤 <b>Pelanggan:</b> ${custName}\n`
+        replyHtml += `📱 <b>WhatsApp:</b> ${whatsapp.trim() || '-'}\n`
+        replyHtml += `📦 <b>Paket:</b> ${selectedPkg.name}\n`
+        replyHtml += `💰 <b>Harga:</b> Rp ${hargaStr}\n`
+        replyHtml += `💳 <b>Status:</b> ${isLunas ? '🟢 Lunas (Tunai)' : '🔴 Belum Lunas (Hutang)'}\n`
+        replyHtml += `🔑 <b>Kode Akses:</b> <code>${username}</code>\n`
+        replyHtml += `🔐 <b>Password:</b> <code>${username}</code>\n\n`
+        replyHtml += `━━━━━━━━━━━━━━━━━━━━━\n`
+        replyHtml += `📋 <b>Template Pesan Pelanggan:</b>\n`
+        replyHtml += `━━━━━━━━━━━━━━━━━━━━━\n`
+        replyHtml += `<code>${waText}</code>`
+
+        const inlineButtons = {
+            inline_keyboard: [
+                [{ text: '📲 Kirim ke WhatsApp Pelanggan', url: waUrl }],
+                [{ text: '🔍 Cek Detail Voucher', callback_data: `vc_detail_${username}` }, { text: '➕ Buat Lagi', callback_data: 'bv_start' }]
+            ]
+        }
+
+        await sendMessage(chatId, replyHtml, inlineButtons)
+
+    } catch (e) {
+        console.error('Error executeCreateCustomerVoucher:', e)
+        await sendMessage(chatId, `❌ Gagal membuat voucher: ${e.message}`, MAIN_KEYBOARD)
+    }
+}
+
 // ─── COMMAND HANDLERS ───────────────────────────────────────────────────────
 
 const COMMANDS = {}
@@ -764,11 +1302,12 @@ COMMANDS['/start'] = COMMANDS['/help'] = async (chatId) => {
 
 Gunakan tombol menu di bawah atau ketik perintah langsung:
 
-<b>🔍 Pencarian & Manajemen Voucher:</b>
-• <b>/voucher &lt;kode&gt;</b> atau <b>/cari &lt;kode&gt;</b> - Info detail voucher, device & waktu aktif
+<b>🎫 Pembuatan & Manajemen Voucher:</b>
+• <b>/buat &lt;nama&gt; &lt;wa&gt; &lt;paket&gt; [status]</b> - Buat voucher pelanggan otomatis
+• <b>/buatvoucher</b> - Panduan interaktif buat voucher baru
+• <b>/voucher &lt;kode&gt;</b> atau <b>/cari &lt;kode&gt;</b> - Info detail voucher & status
 • <b>/active</b> - User voucher yang sedang online
 • <b>/users</b> - Seluruh user voucher yang terdaftar
-• <b>/adduser &lt;nama&gt; &lt;pass&gt; [profile]</b> - Tambah user baru
 • <b>/deluser &lt;nama&gt;</b> - Hapus voucher
 • <b>/kick &lt;nama&gt;</b> - Putus koneksi user
 
@@ -783,6 +1322,86 @@ Gunakan tombol menu di bawah atau ketik perintah langsung:
 • <b>/backup</b> - Buat backup baru sekarang
 • <b>/lastbackup</b> - Info & download backup terakhir`
     await sendMessage(chatId, text, MAIN_KEYBOARD)
+}
+
+COMMANDS['/buat'] = COMMANDS['/buatvoucher'] = COMMANDS['/bikin'] = async (chatId, args = []) => {
+    if (args && args.length >= 2) {
+        // Cek apakah argumen kedua BUKAN nomor HP (misal: /buat Safii 1-hari [lunas])
+        const cleanArg1 = (args[1] || '').replace(/\D/g, '')
+        const isArg1Phone = cleanArg1.length >= 6
+
+        if (!isArg1Phone) {
+            const custNameInput = args[0]
+            const existingCust = await findCustomerByName(custNameInput)
+            if (existingCust && existingCust.whatsapp_number && existingCust.whatsapp_number !== '-' && existingCust.whatsapp_number.replace(/\D/g, '').length >= 5) {
+                const pkgInput = args[1]
+                let paymentStatus = 'Lunas'
+                if (args.length >= 3) {
+                    const st = args.slice(2).join(' ').toLowerCase()
+                    if (st.includes('belum') || st.includes('hutang') || st.includes('unpaid')) {
+                        paymentStatus = 'Belum Lunas'
+                    }
+                }
+                await sendMessage(chatId, `⏳ Pelanggan <b>${existingCust.name}</b> terdaftar (WA: <code>${existingCust.whatsapp_number}</code>).\nSedang memproses voucher di MikroTik & Database...`, null)
+                await executeCreateCustomerVoucher(chatId, {
+                    name: existingCust.name,
+                    whatsapp: existingCust.whatsapp_number,
+                    customerId: existingCust.id,
+                    packageInput: pkgInput,
+                    paymentStatus
+                })
+                return
+            }
+        }
+
+        // Format standar 3 argumen: /buat <Nama> <No_WA> <Paket> [Status]
+        if (args.length >= 3) {
+            const name = args[0]
+            const wa = args[1]
+            const pkgInput = args[2]
+            let paymentStatus = 'Lunas'
+            if (args.length >= 4) {
+                const st = args.slice(3).join(' ').toLowerCase()
+                if (st.includes('belum') || st.includes('hutang') || st.includes('unpaid')) {
+                    paymentStatus = 'Belum Lunas'
+                }
+            }
+            await sendMessage(chatId, '⏳ Sedang memproses pembuatan voucher di MikroTik & Database...', null)
+            await executeCreateCustomerVoucher(chatId, { name, whatsapp: wa, packageInput: pkgInput, paymentStatus })
+            return
+        }
+    }
+
+    const text = `🎫 <b>Menu Pembuatan Voucher Pelanggan</b>
+
+Format voucher otomatis sesuai standar <b>Starlink Manager</b>:
+• Kode & Password: <code>[3 huruf nama][3 digit WA][nomor urut]</code>
+• Terdaftar di MikroTik & Database Supabase
+• Menghasilkan template pesan resmi untuk dikirim ke WhatsApp
+
+<b>Pilihan Cara Buat:</b>
+1️⃣ <b>Pelanggan Terdaftar (Otomatis tanpa isi No. WA):</b>
+<code>/buat &lt;Nama&gt; &lt;Paket&gt; [Lunas/Hutang]</code>
+<i>Contoh:</i>
+<code>/buat Safii 1-hari</code>
+<code>/buat Novita 1-bulan-premium hutang</code>
+
+2️⃣ <b>Pelanggan Baru (Dengan No. WA):</b>
+<code>/buat &lt;Nama&gt; &lt;No_WA&gt; &lt;Paket&gt; [Lunas/Hutang]</code>
+<i>Contoh:</i>
+<code>/buat Budi 08123456789 1-hari</code>
+<code>/buat Siti 085244623900 1-bulan-basic lunas</code>
+
+3️⃣ <b>Atau Klik Tombol Panduan di Bawah:</b>`
+
+    const inlineKeyboard = {
+        inline_keyboard: [
+            [{ text: '✨ Mulai Panduan Interaktif', callback_data: 'bv_start' }],
+            [{ text: '📋 Lihat Daftar Paket & Harga', callback_data: 'bv_list_packages' }],
+            [{ text: '❌ Batal', callback_data: 'bv_cancel' }]
+        ]
+    }
+    await sendMessage(chatId, text, inlineKeyboard)
 }
 
 COMMANDS['/voucher'] = COMMANDS['/cari'] = COMMANDS['/search'] = async (chatId, args) => {
@@ -915,18 +1534,48 @@ COMMANDS['/log'] = async (chatId) => {
     } catch (e) { await sendMessage(chatId, `Error: ${e.message}`) }
 }
 
-COMMANDS['/backup'] = async (chatId) => {
-    await sendMessage(chatId, '⏳ Sedang memproses backup Server & MikroTik secara lengkap...')
+let isBackupRunning = false
+
+async function executeBackup(chatId, isAuto = false) {
+    const targetChat = chatId || CONFIG.CHAT_ID
+    if (isBackupRunning) {
+        if (!isAuto) {
+            await sendMessage(targetChat, '⏳ <b>Backup Sedang Berjalan!</b>\nProses backup sedang diproses di latar belakang. Mohon tunggu pengiriman file selesai...', MAIN_KEYBOARD)
+        }
+        return
+    }
+
+    isBackupRunning = true
+    const prefix = isAuto ? '🤖 <b>[AUTO-BACKUP HARIAN 02:00 WIB]</b>\n' : '💾 <b>[BACKUP MANUAL SERVER & MIKROTIK]</b>\n'
+    await sendMessage(targetChat, `${prefix}⏳ <b>Sedang Memproses Backup Lengkap...</b>\n\n1. Mengambil binary backup & export RSC dari MikroTik\n2. Mengumpulkan file aplikasi & konfigurasi server\n3. Mengompresi arsip ZIP dan mengirimkan ke Telegram\n\n<i>Estimasi waktu sekitar 20-40 detik, mohon tunggu...</i>`)
+
     try {
         const { exec } = require('child_process')
-        exec('powershell.exe -ExecutionPolicy Bypass -File C:\\Project\\backup_server.ps1', (err, stdout, stderr) => {
+        const scriptPath = path.join(__dirname, 'backup_server.ps1')
+
+        exec(`powershell.exe -ExecutionPolicy Bypass -File "${scriptPath}" -ChatId "${targetChat}"`, {
+            cwd: __dirname,
+            timeout: 300000,
+            maxBuffer: 10 * 1024 * 1024
+        }, async (err, stdout, stderr) => {
+            isBackupRunning = false
             if (err) {
-                sendMessage(chatId, `❌ Error saat menjalankan backup: ${err.message}`)
+                console.error('[BACKUP] Error:', err.message)
+                await sendMessage(targetChat, `❌ <b>Gagal Menjalankan Backup:</b>\n<code>${err.message}</code>\n\n<i>Silakan periksa koneksi MikroTik atau ruang disk server.</i>`, MAIN_KEYBOARD)
             } else {
-                sendMessage(chatId, '✅ Backup berhasil selesai dibuat dan file telah dikirimkan ke chat ini!')
+                console.log('[BACKUP] Selesai dengan sukses.')
+                await sendMessage(targetChat, `${prefix}✅ <b>Backup Berhasil Selesai & Terkirim!</b>\nSeluruh file (.zip, .backup, .rsc) telah dikirimkan ke chat ini dan diarsipkan di server.`, MAIN_KEYBOARD)
             }
         })
-    } catch (e) { await sendMessage(chatId, `Error: ${e.message}`) }
+    } catch (e) {
+        isBackupRunning = false
+        console.error('[BACKUP] Exception:', e.message)
+        await sendMessage(targetChat, `❌ <b>Error Backup:</b> ${e.message}`, MAIN_KEYBOARD)
+    }
+}
+
+COMMANDS['/backup'] = async (chatId) => {
+    await executeBackup(chatId, false)
 }
 
 COMMANDS['/lastbackup'] = async (chatId) => {
@@ -1238,6 +1887,153 @@ async function processCallbackQuery(cq) {
             await sendMessage(chatId, 'File .rsc MikroTik tidak ditemukan.')
         }
     }
+
+    if (data === 'cmd_buat_voucher' || data === 'bv_start') {
+        userState[chatId] = { action: 'create_voucher', step: 'name' }
+        return sendMessage(chatId, `👤 <b>Langkah 1/3:</b> Masukkan <b>Nama Pelanggan</b>:\n<i>(Contoh: Budi Santoso atau Safii)</i>\n\n<i>Ketik /batal untuk membatalkan.</i>`, {
+            force_reply: true
+        })
+    }
+
+    if (data.startsWith('view_cust_')) {
+        const custId = data.replace('view_cust_', '')
+        const cust = await getCustomerById(custId)
+        if (!cust) return sendMessage(chatId, '❌ Data pelanggan tidak ditemukan.', MAIN_KEYBOARD)
+        return renderCustomerDetailCard(chatId, cust)
+    }
+
+    if (data.startsWith('bv_cust_')) {
+        const custId = data.replace('bv_cust_', '')
+        const cust = await getCustomerById(custId)
+        if (!cust) return sendMessage(chatId, '❌ Data pelanggan tidak ditemukan.', MAIN_KEYBOARD)
+
+        userState[chatId] = {
+            action: 'create_voucher',
+            name: cust.name,
+            whatsapp: cust.whatsapp_number || '-',
+            customerId: cust.id,
+            step: 'package'
+        }
+
+        const hasWa = cust.whatsapp_number && cust.whatsapp_number !== '-' && cust.whatsapp_number.replace(/\D/g, '').length >= 5
+        if (hasWa) {
+            return sendPackageSelectionPrompt(chatId, {
+                title: `👤 <b>Buat Voucher untuk: ${cust.name}</b>`,
+                subtitle: `📱 WhatsApp: <code>${cust.whatsapp_number}</code> <i>(Data tersimpan otomatis dipakai)</i>\n\n📦 <b>Silakan Pilih Paket Internet:</b>`,
+                showChangeWa: true,
+                customerId: cust.id
+            })
+        } else {
+            userState[chatId].step = 'wa'
+            return sendMessage(chatId, `👤 <b>Pelanggan: ${cust.name}</b>\n⚠️ Pelanggan ini belum memiliki nomor WhatsApp tersimpan.\n\n📱 <b>Langkah 2/3:</b> Masukkan <b>Nomor WhatsApp</b> pelanggan:\n<i>(Contoh: 081234567890 atau ketik <code>-</code> jika tanpa WA)</i>\n\n<i>Ketik /batal untuk membatalkan.</i>`, {
+                force_reply: true
+            })
+        }
+    }
+
+    if (data.startsWith('bv_prefill_')) {
+        const rawName = decodeURIComponent(data.replace('bv_prefill_', '')).trim()
+        const existingCust = await findCustomerByName(rawName)
+        if (existingCust && existingCust.whatsapp_number && existingCust.whatsapp_number !== '-' && existingCust.whatsapp_number.replace(/\D/g, '').length >= 5) {
+            userState[chatId] = {
+                action: 'create_voucher',
+                name: existingCust.name,
+                whatsapp: existingCust.whatsapp_number,
+                customerId: existingCust.id,
+                step: 'package'
+            }
+            return sendPackageSelectionPrompt(chatId, {
+                title: `✅ <b>Pelanggan Terdaftar Ditemukan!</b>`,
+                subtitle: `👤 Nama: <b>${existingCust.name}</b>\n📱 WhatsApp: <code>${existingCust.whatsapp_number}</code> <i>(Otomatis dipakai, tidak perlu isi ulang nomor WA)</i>\n\n📦 <b>Silakan Pilih Paket Internet:</b>`,
+                showChangeWa: true,
+                customerId: existingCust.id
+            })
+        }
+
+        userState[chatId] = {
+            action: 'create_voucher',
+            name: rawName,
+            step: 'wa'
+        }
+        return sendMessage(chatId, `🎫 <b>Membuat Voucher untuk "${rawName}"</b>\n\n📱 <b>Langkah 2/3:</b> Masukkan <b>Nomor WhatsApp</b> pelanggan:\n<i>(Contoh: 081234567890 atau ketik <code>-</code> jika tanpa WA)</i>\n\n<i>Ketik /batal untuk membatalkan.</i>`, {
+            force_reply: true
+        })
+    }
+
+    if (data.startsWith('bv_edit_wa_')) {
+        if (!userState[chatId]) userState[chatId] = { action: 'create_voucher' }
+        userState[chatId].step = 'wa'
+        const custName = userState[chatId].name || 'Pelanggan'
+        return sendMessage(chatId, `📱 <b>Ganti Nomor WhatsApp untuk ${custName}:</b>\nMasukkan nomor WhatsApp baru:\n<i>(Contoh: 081234567890 atau ketik <code>-</code> jika tanpa WA)</i>\n\n<i>Ketik /batal untuk membatalkan.</i>`, {
+            force_reply: true
+        })
+    }
+
+    if (data === 'bv_list_packages') {
+        const pkgs = await getAvailablePackages()
+        let text = `📋 <b>Daftar Paket & Tarif Internet</b>\n\n`
+        pkgs.forEach(p => {
+            text += `• <b>${p.name}</b>: Rp ${(p.price || 0).toLocaleString('id-ID')} (${p.duration_days || 1} hari)\n`
+        })
+        text += `\n<i>Untuk membuat voucher langsung, ketik:</i>\n<code>/buat &lt;Nama&gt; &lt;No_WA&gt; &lt;Paket&gt;</code>`
+        return sendMessage(chatId, text, {
+            inline_keyboard: [
+                [{ text: '✨ Mulai Buat Voucher', callback_data: 'bv_start' }],
+                [{ text: '🔙 Menu Utama', callback_data: 'bv_cancel' }]
+            ]
+        })
+    }
+
+    if (data.startsWith('bv_pkg_')) {
+        const pkgId = data.replace('bv_pkg_', '')
+        const pkgs = await getAvailablePackages()
+        const pkg = pkgs.find(p => p.id === pkgId)
+        if (!pkg) {
+            return sendMessage(chatId, '❌ Paket tidak ditemukan.', MAIN_KEYBOARD)
+        }
+
+        if (!userState[chatId]) userState[chatId] = { action: 'create_voucher' }
+        userState[chatId].packageId = pkg.id
+        userState[chatId].packageName = pkg.name
+        userState[chatId].packagePrice = pkg.price
+
+        const custName = userState[chatId].name || 'Pelanggan'
+        const hargaStr = (pkg.price || 0).toLocaleString('id-ID')
+
+        const payKeyboard = {
+            inline_keyboard: [
+                [{ text: '🟢 Lunas (Tunai)', callback_data: 'bv_pay_lunas' }],
+                [{ text: '🔴 Belum Lunas (Hutang / Tagihan)', callback_data: 'bv_pay_hutang' }],
+                [{ text: '❌ Batal', callback_data: 'bv_cancel' }]
+            ]
+        }
+
+        return sendMessage(chatId, `💳 <b>Pilih Status Pembayaran:</b>\n\n👤 Pelanggan: <b>${custName}</b>\n📦 Paket: <b>${pkg.name}</b>\n💰 Total: <b>Rp ${hargaStr}</b>\n\nPilih status pembayaran voucher ini:`, payKeyboard)
+    }
+
+    if (data === 'bv_pay_lunas' || data === 'bv_pay_hutang') {
+        const paymentStatus = data === 'bv_pay_lunas' ? 'Lunas' : 'Belum Lunas'
+        const state = userState[chatId] || {}
+        delete userState[chatId]
+
+        if (!state.name || !state.packageId) {
+            return sendMessage(chatId, '⚠️ Sesi pembuatan voucher telah berakhir. Silakan klik /buat lagi.', MAIN_KEYBOARD)
+        }
+
+        await sendMessage(chatId, '⏳ Sedang memproses pembuatan voucher di MikroTik & Database...', null)
+        return executeCreateCustomerVoucher(chatId, {
+            name: state.name,
+            whatsapp: state.whatsapp || '-',
+            customerId: state.customerId || null,
+            packageId: state.packageId,
+            paymentStatus
+        })
+    }
+
+    if (data === 'bv_cancel') {
+        delete userState[chatId]
+        return sendMessage(chatId, '❌ Pembuatan voucher dibatalkan.', MAIN_KEYBOARD)
+    }
 }
 
 // ─── MESSAGE PROCESSOR ─────────────────────────────────────────────────────
@@ -1250,14 +2046,50 @@ async function processMessage(msg) {
         return sendMessage(chatId, 'Akses Ditolak. Bot ini hanya dapat diakses oleh Admin.', null)
     }
 
+    const textLower = text.toLowerCase()
+
+    // Batal / Cancel active interactive session
+    if (textLower === '/batal' || textLower === 'batal' || textLower === '/cancel' || textLower === 'cancel') {
+        if (userState[chatId]) {
+            delete userState[chatId]
+            return sendMessage(chatId, '❌ Sesi interaktif dibatalkan.', MAIN_KEYBOARD)
+        }
+    }
+
+    // 1. Cek apakah ini tombol Menu Keyboard Utama atau Perintah Garis Miring (/)
+    const isMenuButton = 
+        textLower.includes('backup sekarang') ||
+        textLower.includes('last backup') ||
+        textLower.includes('cari voucher') ||
+        textLower.includes('buat voucher') ||
+        textLower.includes('bikin voucher') ||
+        textLower.includes('status router') ||
+        textLower === '📊 status' ||
+        textLower.includes('user aktif') ||
+        textLower.includes('semua user') ||
+        textLower.includes('bandwidth') ||
+        textLower.includes('health check') ||
+        textLower.includes('laporan') ||
+        textLower.includes('log router') ||
+        textLower.includes('log mikrotik') ||
+        textLower.includes('bantuan');
+
+    // Jika user menekan tombol menu utama atau perintah slash (/), batalkan sesi interaktif sebelumnya
+    if ((isMenuButton || text.startsWith('/')) && userState[chatId]) {
+        delete userState[chatId]
+    }
+
     // Check if user is in an active state
     if (userState[chatId] === 'awaiting_voucher_search' && !text.startsWith('/')) {
         delete userState[chatId]
         return handleVoucherSearch(chatId, text)
     }
 
+    if (userState[chatId] && typeof userState[chatId] === 'object' && userState[chatId].action === 'create_voucher' && !text.startsWith('/')) {
+        return handleCreateVoucherWizardStep(chatId, text)
+    }
+
     // Map Keyboard button text to commands
-    const textLower = text.toLowerCase()
     let commandToRun = text
     let args = []
 
@@ -1267,6 +2099,7 @@ async function processMessage(msg) {
             force_reply: true
         })
     }
+    else if (textLower.includes('buat voucher') || textLower === '🎫 buat voucher' || textLower.includes('bikin voucher')) commandToRun = '/buat'
     else if (textLower.includes('status router') || textLower === '📊 status router' || textLower === '📊 status') commandToRun = '/status'
     else if (textLower.includes('user aktif') || textLower === '⚡ user aktif') commandToRun = '/active'
     else if (textLower.includes('semua user') || textLower === '👥 semua user') commandToRun = '/users'
@@ -1297,8 +2130,18 @@ async function pollLoop() {
             const updates = await getUpdates()
             for (const update of updates) {
                 lastUpdateId = update.update_id
-                if (update.message) await processMessage(update.message)
-                if (update.callback_query) await processCallbackQuery(update.callback_query)
+                if (update.message) {
+                    if (update.message.text) {
+                        console.log(`[MSG] from ${update.message.chat.id}: "${update.message.text}"`)
+                    }
+                    await processMessage(update.message)
+                }
+                if (update.callback_query) {
+                    if (update.callback_query.data) {
+                        console.log(`[CALLBACK] from ${update.callback_query.message?.chat?.id}: "${update.callback_query.data}"`)
+                    }
+                    await processCallbackQuery(update.callback_query)
+                }
             }
         } catch (e) { /* ignore */ }
         await new Promise(r => setTimeout(r, 1500))
@@ -1307,15 +2150,34 @@ async function pollLoop() {
 
 // ─── SCHEDULER ──────────────────────────────────────────────────────────────
 
+let lastReportDate = ''
+let lastBackupDate = ''
+
 function startSchedulers() {
     setInterval(() => checkHealth(), 5 * 60 * 1000)
     setInterval(() => checkSecurityAlerts(), 2 * 60 * 1000)
     setInterval(() => {
         const now = new Date()
-        if (now.getUTCHours() === 0 && now.getUTCMinutes() === 0) {
+        // Waktu Indonesia Barat (WIB = UTC+7)
+        const wibTime = new Date(now.getTime() + (7 * 60 * 60 * 1000))
+        const wibHours = wibTime.getUTCHours()
+        const wibMinutes = wibTime.getUTCMinutes()
+        const dateKey = `${wibTime.getUTCFullYear()}-${String(wibTime.getUTCMonth() + 1).padStart(2, '0')}-${String(wibTime.getUTCDate()).padStart(2, '0')}`
+
+        // 1. Backup Otomatis Harian (Setiap Hari jam 02:00 WIB)
+        if (wibHours === 2 && wibMinutes === 0 && lastBackupDate !== dateKey) {
+            lastBackupDate = dateKey
+            console.log(`[SCHEDULER] Menjalankan Backup Harian Otomatis (${dateKey} 02:00 WIB)...`)
+            executeBackup(CONFIG.CHAT_ID, true)
+        }
+
+        // 2. Laporan Harian Otomatis (Setiap Hari jam 07:00 WIB)
+        if (wibHours === 7 && wibMinutes === 0 && lastReportDate !== dateKey) {
+            lastReportDate = dateKey
+            console.log(`[SCHEDULER] Mengirim Laporan Harian Otomatis (${dateKey} 07:00 WIB)...`)
             sendDailyReport()
         }
-    }, 60 * 1000)
+    }, 30 * 1000)
 }
 
 // ─── STARTUP ────────────────────────────────────────────────────────────────
@@ -1335,7 +2197,7 @@ async function main() {
     } catch (e) {}
 
     startSchedulers()
-    console.log('Schedulers started (health: 5min, security: 2min, report: daily 07:00)')
+    console.log('Schedulers started (health: 5min, security: 2min, auto-backup: daily 02:00 WIB, report: daily 07:00 WIB)')
     console.log('Telegram polling started...\n')
     await pollLoop()
 }

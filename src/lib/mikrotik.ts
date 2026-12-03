@@ -123,9 +123,9 @@ export async function getMikrotikConfig() {
     return found?.value || envFallback
   }
 
-  const host = getSetting('mikrotik_host', process.env.MIKROTIK_HOST || '')
+  const host = getSetting('mikrotik_host', process.env.MIKROTIK_HOST || '10.10.5.1')
   const port = parseInt(getSetting('mikrotik_port', process.env.MIKROTIK_PORT || '8728'))
-  const user = getSetting('mikrotik_user', process.env.MIKROTIK_USER || 'admin')
+  const user = getSetting('mikrotik_user', process.env.MIKROTIK_USER || 'allstar')
   const pass = getSetting('mikrotik_password', process.env.MIKROTIK_PASS || '')
 
   const result = { host, port, user, pass }

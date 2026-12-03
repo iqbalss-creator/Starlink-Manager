@@ -394,7 +394,7 @@ async function createMikrotikScheduler(username: string, expiryDate: Date) {
   }
 }
 
-export async function createCustomer(formData: FormData) {
+export async function createCustomer(formData: FormData): Promise<{ error: string } | undefined> {
   const name = formData.get('name') as string
   const whatsapp_number = formData.get('whatsapp_number') as string
   const gender = formData.get('gender') as string | null
@@ -414,7 +414,7 @@ export async function createCustomer(formData: FormData) {
     .single()
 
   if (custErr || !cust) {
-    throw new Error(custErr?.message || 'Gagal membuat pelanggan')
+    return { error: custErr?.message || 'Gagal membuat pelanggan' }
   }
 
   // Ambil profile mikrotik dari package
@@ -491,11 +491,11 @@ export async function createCustomer(formData: FormData) {
           ])
         } catch (fallbackErr: any) {
           console.error(fallbackErr)
-          throw new Error(`Gagal update user ${username} di MikroTik: ${fallbackErr.message}`)
+          return { error: `Gagal update user ${username} di MikroTik: ${fallbackErr.message}` }
         }
       } else {
         console.error(err)
-        throw new Error(`Gagal membuat user di MikroTik: ${errMsg}`)
+        return { error: `Gagal membuat user di MikroTik: ${errMsg}` }
       }
     }
 
@@ -513,7 +513,7 @@ export async function createCustomer(formData: FormData) {
     
     if (vErr) {
       console.error("Gagal insert voucher:", vErr)
-      throw new Error("Gagal membuat voucher di database: " + vErr.message)
+      return { error: 'Gagal membuat voucher di database: ' + vErr.message }
     }
 
     if (payment_status === 'Lunas' && package_id && pkgData && pkgData.price > 0) {
@@ -531,7 +531,7 @@ export async function createCustomer(formData: FormData) {
   revalidatePath('/dashboard') // Also update dashboard metrics
 }
 
-export async function addVouchersToCustomer(customerId: string, formData: FormData) {
+export async function addVouchersToCustomer(customerId: string, formData: FormData): Promise<{ error: string } | undefined> {
   const name = formData.get('name') as string
   const whatsapp_number = formData.get('whatsapp_number') as string
   const package_id = formData.get('package_id') as string | null
@@ -539,6 +539,14 @@ export async function addVouchersToCustomer(customerId: string, formData: FormDa
   const server = formData.get('server') as string || 'all'
   const qty = parseInt(formData.get('quantity') as string || '1')
   const payment_status = formData.get('payment_status') as string || 'Lunas'
+
+  if (!name || !whatsapp_number) {
+    return { error: 'Data pelanggan tidak lengkap. Silakan tutup dan buka kembali modal edit.' }
+  }
+
+  if (!package_id) {
+    return { error: 'Pilih paket layanan terlebih dahulu.' }
+  }
 
   const supabase = await createClient()
 
@@ -550,6 +558,8 @@ export async function addVouchersToCustomer(customerId: string, formData: FormDa
     if (p) {
       profile = p.name
       pkgData = p
+    } else {
+      return { error: 'Paket layanan tidak ditemukan di database.' }
     }
   }
 
@@ -574,7 +584,8 @@ export async function addVouchersToCustomer(customerId: string, formData: FormDa
   let mtUsersList: any[] = []
   try {
     mtUsersList = await mikrotikQuery('/ip/hotspot/user/print')
-  } catch (e) {
+  } catch (e: any) {
+    // Jika gagal ambil list user dari MikroTik, lanjutkan saja (worst case ada naming conflict)
     console.error('Gagal mengambil list user dari MikroTik:', e)
   }
   const mtUsernames = new Set(mtUsersList.map((u: any) => (u.name || '').toLowerCase()))
@@ -615,11 +626,11 @@ export async function addVouchersToCustomer(customerId: string, formData: FormDa
           ])
         } catch (fallbackErr: any) {
           console.error(fallbackErr)
-          throw new Error(`Gagal update user ${username} di MikroTik: ${fallbackErr.message}`)
+          return { error: `Gagal update user ${username} di MikroTik: ${fallbackErr.message}` }
         }
       } else {
         console.error(err)
-        throw new Error(`Gagal membuat user di MikroTik: ${errMsg}`)
+        return { error: `Gagal membuat user di MikroTik: ${errMsg}` }
       }
     }
 
@@ -636,7 +647,7 @@ export async function addVouchersToCustomer(customerId: string, formData: FormDa
 
     if (vErr) {
       console.error("Gagal insert voucher:", vErr)
-      throw new Error("Gagal membuat voucher di database: " + vErr.message)
+      return { error: 'Gagal membuat voucher di database: ' + vErr.message }
     }
 
     if (payment_status === 'Lunas' && package_id && pkgData && pkgData.price > 0) {

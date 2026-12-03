@@ -19,6 +19,8 @@ Dokumentasi ini mencakup seluruh fitur yang telah selesai dibangun dan aktif pad
 
 ## 2. Bot Telegram Interaktif (@StarlinkBackupBot)
 - **Tampilan Menu Tombol (Interactive Keyboard)**:
+  - `🔍 Cari Voucher`: Mencari detail voucher, device, dan status aktif.
+  - `🎫 Buat Voucher`: Wizard interaktif untuk membuat voucher pelanggan otomatis sesuai template Starlink Manager.
   - `📊 Status`: Cek ringkasan router (CPU, RAM, Uptime, Board, OS Version).
   - `⚡ User Aktif`: Melihat user hotspot yang sedang online beserta IP dan waktu aktif.
   - `👥 Semua User`: Menampilkan seluruh user hotspot yang terdaftar di MikroTik.
@@ -30,9 +32,10 @@ Dokumentasi ini mencakup seluruh fitur yang telah selesai dibangun dan aktif pad
   - `📜 Log MikroTik`: Menampilkan 15 baris log sistem router terbaru.
   - `❓ Bantuan`: Panduan penggunaan perintah bot.
 - **Perintah Lanjutan (Advanced Commands)**:
-  - `/adduser <nama> <pass> [profile]`
-  - `/deluser <nama>`
-  - `/kick <nama>`
+  - `/buat <nama> <wa> <paket> [status]`: Membuat voucher pelanggan secara cepat (satu baris).
+  - `/buatvoucher` atau `/bikin`: Panduan langkah demi langkah membuat voucher pelanggan.
+  - `/deluser <nama>`: Menghapus user voucher.
+  - `/kick <nama>`: Memutus koneksi user aktif.
   - `/ping <host>`
   - `/reboot`
 - **Sistem Otomasi Background**:

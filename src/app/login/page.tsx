@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import React, { useState, useEffect } from "react";
 import { login } from "./actions";
 import {
   Card,
@@ -9,21 +8,69 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  CardFooter,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Loader2, Lock, User, AlertCircle, Satellite } from "lucide-react";
+import { Loader2, Lock, User, AlertCircle } from "lucide-react";
 
 export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
-  const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [appName, setAppName] = useState("Allstar Manager");
   const [appLogo, setAppLogo] = useState("");
+  const [usernameVal, setUsernameVal] = useState("");
+  const [passwordVal, setPasswordVal] = useState("");
+
+  const executeLogin = async (user: string, pass: string) => {
+    setIsLoading(true);
+    setError("");
+    try {
+      // 1. Coba REST API route terlebih dahulu (tidak terpengaruh restart/build hash Server Action)
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: user, password: pass }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || data.error) {
+        // Fallback ke Server Action jika API menghasilkan error
+        const formData = new FormData();
+        formData.append("username", user);
+        formData.append("password", pass);
+        const actionRes = await login(formData);
+        if (actionRes?.error) {
+          setError(actionRes.error);
+          setIsLoading(false);
+          return;
+        }
+      }
+
+      // Hard redirect ke dashboard untuk membersihkan router cache dan memastikan cookie sesi terbaca
+      window.location.href = "/dashboard";
+    } catch (e: any) {
+      console.warn("API login error, mencoba fallback Server Action:", e);
+      try {
+        const formData = new FormData();
+        formData.append("username", user);
+        formData.append("password", pass);
+        const actionRes = await login(formData);
+        if (actionRes?.error) {
+          setError(actionRes.error);
+          setIsLoading(false);
+          return;
+        }
+        window.location.href = "/dashboard";
+      } catch (err: any) {
+        setError("Error login: " + (err.message || String(err)));
+        setIsLoading(false);
+      }
+    }
+  };
 
   useEffect(() => {
+    // 1. Ambil pengaturan aplikasi dari localStorage
     try {
       const stored = localStorage.getItem("starlink_app_settings");
       if (stored) {
@@ -32,31 +79,37 @@ export default function LoginPage() {
         if (settings.appLogo) setAppLogo(settings.appLogo);
       }
     } catch {}
-  }, []);
 
-  const router = useRouter();
+    // 2. Deteksi parameter URL jika user sebelumnya ter-submit GET
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      const u = url.searchParams.get("username");
+      const p = url.searchParams.get("password");
+      const err = url.searchParams.get("error");
+
+      if (err) {
+        setError(decodeURIComponent(err));
+      }
+
+      if (u || p) {
+        // Bersihkan username & password dari URL address bar seketika agar aman
+        window.history.replaceState({}, document.title, window.location.pathname);
+        if (u) setUsernameVal(u);
+        if (p) setPasswordVal(p);
+        if (u && p) {
+          // Otomatis langsung login
+          executeLogin(u, p);
+        }
+      }
+    }
+  }, []);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
-    setIsLoading(true);
-    setError("");
-    try {
-      const res = await login(formData);
-      if (res?.error) {
-        setError(res.error);
-        setIsLoading(false);
-      } else {
-        startTransition(() => {
-          router.push("/dashboard");
-          router.refresh();
-        });
-      }
-    } catch (e: any) {
-      console.error("Login catch error:", e);
-      setError("Error: " + (e.message || String(e)));
-      setIsLoading(false);
-    }
+    const u = String(formData.get("username") || usernameVal).trim();
+    const p = String(formData.get("password") || passwordVal).trim();
+    await executeLogin(u, p);
   }
 
   return (
@@ -110,7 +163,12 @@ export default function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form
+            method="POST"
+            action="/api/auth/login"
+            onSubmit={onSubmit}
+            className="space-y-4"
+          >
             {error && (
               <div className="bg-destructive/15 text-destructive text-sm p-3 rounded-lg flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -128,6 +186,8 @@ export default function LoginPage() {
                   type="text"
                   placeholder="admin"
                   required
+                  value={usernameVal}
+                  onChange={(e) => setUsernameVal(e.target.value)}
                   className="pl-9"
                   disabled={isLoading}
                 />
@@ -144,6 +204,8 @@ export default function LoginPage() {
                   type="password"
                   placeholder="••••••••"
                   required
+                  value={passwordVal}
+                  onChange={(e) => setPasswordVal(e.target.value)}
                   className="pl-9"
                   disabled={isLoading}
                 />
@@ -165,7 +227,7 @@ export default function LoginPage() {
       </Card>
 
       <p className="text-center text-xs text-muted-foreground mt-8">
-        Gunakan akun bawaan (admin / admin) jika belum pernah mengubah.
+        Gunakan akun bawaan jika belum pernah mengubah.
       </p>
     </div>
   );

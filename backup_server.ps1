@@ -1,3 +1,7 @@
+param (
+    [string]$ChatId = ""
+)
+
 $ErrorActionPreference = 'Continue'
 
 $projectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -31,7 +35,7 @@ Write-Host "`n2. Mengumpulkan file aplikasi, konfigurasi & database..."
 $projectDest = "$tempFolder\Project"
 New-Item -ItemType Directory -Force -Path $projectDest | Out-Null
 
-$excludeList = @("node_modules", ".next", ".git")
+$excludeList = @("node_modules", ".next", ".git", "git", "nodejs", ".claude", ".claude-flow")
 Get-ChildItem -Path $projectDir -Force | Where-Object { $excludeList -notcontains $_.Name } | ForEach-Object {
     Copy-Item -Path $_.FullName -Destination $projectDest -Recurse -Force
 }
@@ -71,33 +75,33 @@ Write-Host "Backup total berhasil dibuat! Ukuran: $zipSizeMb MB"
 # 5. Kirim ke Telegram
 Write-Host "`n4. Mengirim backup ke Telegram..."
 $botToken = ""
-$chatId = ""
 
 if (Test-Path "$projectDir\.env.local") {
     Get-Content "$projectDir\.env.local" | ForEach-Object {
         if ($_ -match "^TELEGRAM_BOT_TOKEN=(.+)$") { $botToken = $matches[1].Trim('"').Trim("'") }
-        if ($_ -match "^TELEGRAM_CHAT_ID=(.+)$") { $chatId = $matches[1].Trim('"').Trim("'") }
+        if (-not $ChatId -and $_ -match "^TELEGRAM_CHAT_ID=(.+)$") { $ChatId = $matches[1].Trim('"').Trim("'") }
     }
 }
 
-if ($botToken -and $chatId) {
-    Write-Host "Mengirim file ke Telegram (Chat ID: $chatId)..."
+if ($botToken -and $ChatId) {
+    Write-Host "Mengirim file ke Telegram (Chat ID: $ChatId)..."
     
     # 1. Kirim Arsip Full Server + MikroTik
     $capFull = "BACKUP TOTAL: SERVER & MIKROTIK`nHost: allstar.my.id (38.253.224.108)`nWaktu: $(Get-Date -Format 'dd-MM-yyyy HH:mm:ss')`nFile: $($backupZip | Split-Path -Leaf)`nUkuran: $zipSizeMb MB`n`nIsi Backup:`n1. Web Server Starlink Manager & Configs`n2. VPN WireGuard & Port Forwarding`n3. MikroTik Winbox Backup (.backup)`n4. MikroTik Script Export (.rsc)"
     $sendUrl = "https://api.telegram.org/bot$botToken/sendDocument"
-    curl.exe -s -F "chat_id=$chatId" -F "caption=$capFull" -F "document=@$backupZip" $sendUrl | Out-Null
+    $rFull = curl.exe -s --connect-timeout 30 --max-time 180 -F "chat_id=$ChatId" -F "caption=$capFull" -F "document=@$backupZip" $sendUrl
+    if ($rFull -match '"ok":false') { Write-Host "Telegram error: $rFull" }
 
     # 2. Kirim juga file .backup MikroTik terpisah agar bisa di-restore langsung di Winbox
     if ($latestMikrotikBackup) {
         $capMt = "MIKROTIK WINBOX BACKUP (.backup)`nRouter: RB1100AHx4`nBisa langsung di-restore di Winbox menu Files -> Restore."
-        curl.exe -s -F "chat_id=$chatId" -F "caption=$capMt" -F "document=@$($latestMikrotikBackup.FullName)" $sendUrl | Out-Null
+        curl.exe -s --connect-timeout 30 --max-time 180 -F "chat_id=$ChatId" -F "caption=$capMt" -F "document=@$($latestMikrotikBackup.FullName)" $sendUrl | Out-Null
     }
 
     # 3. Kirim file .rsc MikroTik
     if ($latestMikrotikRsc) {
         $capRsc = "MIKROTIK CONFIG EXPORT (.rsc)`nRouter: RB1100AHx4`nScript konfigurasi teks lengkap MikroTik."
-        curl.exe -s -F "chat_id=$chatId" -F "caption=$capRsc" -F "document=@$($latestMikrotikRsc.FullName)" $sendUrl | Out-Null
+        curl.exe -s --connect-timeout 30 --max-time 180 -F "chat_id=$ChatId" -F "caption=$capRsc" -F "document=@$($latestMikrotikRsc.FullName)" $sendUrl | Out-Null
     }
 
     Write-Host "BERHASIL: Seluruh file backup Server & Winbox MikroTik telah terkirim ke Telegram!"

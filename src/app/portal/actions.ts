@@ -135,10 +135,17 @@ export async function getPortalData() {
     console.error("Failed to fetch mikrotik users for portal", e)
   }
 
+  // Fetch available packages for online renewal
+  const { data: packagesData } = await supabase
+    .from('packages')
+    .select('id, name, price, duration_days')
+    .order('price', { ascending: true })
+
   return {
     customer,
     vouchers,
     payments,
+    packages: packagesData || [],
     totalBelumLunas,
     totalLunas
   }

@@ -2,6 +2,19 @@ const net = require('net')
 const fs = require('fs')
 const path = require('path')
 
+try {
+    const envContent = fs.readFileSync(path.join(__dirname, '.env.local'), 'utf8')
+    envContent.split('\n').forEach(line => {
+        const m = line.trim().match(/^([A-Za-z0-9_]+)=["']?(.+?)["']?\s*$/)
+        if (m && !process.env[m[1]]) process.env[m[1]] = m[2]
+    })
+} catch (_) {}
+
+const MT_HOST = process.env.MIKROTIK_HOST || '10.10.5.1'
+const MT_PORT = parseInt(process.env.MIKROTIK_PORT || '8728')
+const MT_USER = process.env.MIKROTIK_USER || 'allstar'
+const MT_PASS = process.env.MIKROTIK_PASS || '@allstarmanager'
+
 function encodeLength(len) {
     if (len < 0x80) return Buffer.from([len])
     if (len < 0x4000) return Buffer.from([(len >> 8) | 0x80, len & 0xff])
@@ -22,8 +35,8 @@ function runMikrotikCommand(words) {
         socket.setTimeout(25000)
         let loggedIn = false
 
-        socket.connect(8728, '10.8.0.2', () => {
-            socket.write(encodeSentence(['/login', '=name=admin', '=password=qwe123!@#']))
+        socket.connect(MT_PORT, MT_HOST, () => {
+            socket.write(encodeSentence(['/login', `=name=${MT_USER}`, `=password=${MT_PASS}`]))
         })
 
         socket.on('data', (buf) => {
@@ -67,7 +80,7 @@ async function backupMikrotik() {
         console.log("Export command note:", e.message)
     }
 
-    console.log("\n2. Downloading backup files via FTP from MikroTik (10.8.0.2)...")
+    console.log(`\n2. Downloading backup files via FTP from MikroTik (${MT_HOST})...`)
     const backupDir = "C:\\Backups\\MikroTik"
     if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true })
 
@@ -75,8 +88,9 @@ async function backupMikrotik() {
     const localBackupFile = path.join(backupDir, `mikrotik_${dateStr}.backup`)
     const localExportFile = path.join(backupDir, `mikrotik_${dateStr}.rsc`)
 
-    await downloadViaCurl(`ftp://admin:qwe123!%40%23@10.8.0.2/${backupName}.backup`, localBackupFile)
-    await downloadViaCurl(`ftp://admin:qwe123!%40%23@10.8.0.2/${exportName}.rsc`, localExportFile)
+    const encodedPass = encodeURIComponent(MT_PASS)
+    await downloadViaCurl(`ftp://${MT_USER}:${encodedPass}@${MT_HOST}/${backupName}.backup`, localBackupFile)
+    await downloadViaCurl(`ftp://${MT_USER}:${encodedPass}@${MT_HOST}/${exportName}.rsc`, localExportFile)
 
     if (fs.existsSync(localBackupFile)) {
         const size = (fs.statSync(localBackupFile).size / 1024).toFixed(2)
@@ -91,7 +105,7 @@ async function backupMikrotik() {
 function downloadViaCurl(url, dest) {
     return new Promise((resolve) => {
         const { exec } = require('child_process')
-        exec(`curl.exe -s -o "${dest}" "${url}"`, (err, stdout, stderr) => {
+        exec(`curl.exe -s --connect-timeout 15 --max-time 60 -o "${dest}" "${url}"`, (err, stdout, stderr) => {
             if (err) console.error("FTP download error:", err.message)
             resolve()
         })

@@ -141,8 +141,12 @@ export function CustomerList({
   const handleCreate = async (formData: FormData) => {
     startTransition(async () => {
       try {
-        await createCustomer(formData)
-        setIsCreateOpen(false)
+        const res = await createCustomer(formData)
+        if (res?.error) {
+          alert('Gagal menambah pelanggan: ' + res.error)
+        } else {
+          setIsCreateOpen(false)
+        }
       } catch (err) {
         alert('Gagal menambah pelanggan: ' + (err as Error).message)
       }
@@ -196,8 +200,12 @@ export function CustomerList({
     if (!editingCustomer) return
     startTransition(async () => {
       try {
-        await addVouchersToCustomer(editingCustomer.id, formData)
-        setIsAddVoucherOpen(false)
+        const res = await addVouchersToCustomer(editingCustomer.id, formData)
+        if (res?.error) {
+          alert('Gagal menambah voucher: ' + res.error)
+        } else {
+          setIsAddVoucherOpen(false)
+        }
       } catch (err) {
         alert('Gagal menambah voucher: ' + (err as Error).message)
       }

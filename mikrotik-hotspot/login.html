@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <title id="title">ALLSTAR WiFi — Beli Voucher &amp; Login</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <link rel="icon" href="images/logo-allstar.png" />
+  <script type="text/javascript" src="./md5.js"></script>
+  <script>
+    var error = "$(error)";
+    if ((error == "user $(username) has reached uptime limit") || (error == "kode voucher/user $(username) sudah mencapai batas waktu")) {
+      window.location.href = "./expired.html";
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #f5f5f5;
+      --surface: rgba(255, 255, 255, 0.80);
+      --border-strong: #d0d5dd;
+      --border-light: #e5e7eb;
+      --text: #333333;
+      --text-strong: #1f2328;
+      --muted: #6b7280;
+      --accent: #e45235;
+      --accent-hover: #cc4429;
+      --accent-soft: #fff5f2;
+      --accent-border: #f5c6bc;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+      padding-bottom: 44px;
+      -webkit-font-smoothing: antialiased;
+      position: relative;
+    }
+
+    /* Watermark Background Logo ALLSTAR */
+    .bg-watermark {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .bg-watermark img {
+      width: 440px;
+      max-width: 86vw;
+      height: auto;
+      opacity: 0.35;
+      user-select: none;
+    }
+
+    .navbar,
+    .container {
+      position: relative;
+      z-index: 1;
+      transition: filter 0.2s ease;
+    }
+
+    body.is-blurred .navbar,
+    body.is-blurred .container {
+      filter: blur(5px);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    /* Header Ala Marketplace */
+    .navbar {
+      background-color: var(--accent);
+      border-bottom: 1px solid #d1452a;
+    }
+
+    .nav-inner {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .brand-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 0.4px;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.92);
+      font-weight: 400;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 14px 14px 0;
+    }
+
+    /* Alert Error MikroTik */
+    .alert {
+      background: #fef2f2;
+      border: 1px solid #f5b8b8;
+      color: #991b1b;
+      padding: 10px 14px;
+      border-radius: 4px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .closebtn {
+      cursor: pointer;
+      font-size: 18px;
+      font-weight: 600;
+      margin-left: 12px;
+      color: #991b1b;
+    }
+
+    /* Semi Banner Info */
+    .info-banner {
+      background-color: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--accent);
+      border-radius: 4px;
+      padding: 11px 14px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    .info-banner strong {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .main-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Kotak Login Kode Voucher */
+    .login-card {
+      background-color: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 18px 16px;
+      text-align: center;
+    }
+
+    .login-card-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-strong);
+      margin-bottom: 12px;
+    }
+
+    .login-row {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      max-width: 320px;
+      margin: 0 auto;
+    }
+
+    .input-box {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 4px;
+      border: 1px solid #cbd5e1;
+      background-color: #fafafa;
+      color: var(--text-strong);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .input-box::placeholder {
+      color: #9ca3af;
+    }
+
+    .input-box:focus {
+      background-color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .login-row .input-box {
+      text-align: center;
+    }
+
+    .btn-login {
+      width: auto;
+      min-width: 112px;
+      padding: 8px 26px;
+      border-radius: 4px;
+      border: none;
+      background-color: var(--accent);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .btn-login:hover {
+      background-color: var(--accent-hover);
+    }
+
+    /* Etalase Paket Ala Shopee dengan Batas Grid Tegas */
+    .catalog-section {
+      background-color: transparent;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 13px 16px;
+      border-bottom: 2px solid var(--border-strong);
+      background-color: var(--surface);
+    }
+
+    .section-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .section-note {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    /* Grid 1px solid divider lines antar kartu (tegas seperti grid Kategori Shopee) */
+    .product-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0;
+      background-color: transparent;
+      margin-right: -1px;
+      margin-bottom: -1px;
+    }
+
+    @media (min-width: 600px) {
+      .product-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .product-card {
+      background-color: var(--surface);
+      border-right: 1px solid var(--border-strong);
+      border-bottom: 1px solid var(--border-strong);
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+      position: relative;
+    }
+
+    .product-card:hover {
+      background-color: rgba(255, 251, 250, 0.88);
+    }
+
+    .product-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border: 2px solid transparent;
+      pointer-events: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .product-card:hover::after {
+      border-color: var(--accent);
+    }
+
+    .product-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-strong);
+    }
+
+    .product-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .product-divider {
+      height: 1px;
+      background-color: var(--border-light);
+      margin: 10px 0 8px;
+    }
+
+    .product-price {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .btn-buy-card {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 3px;
+      border: 1px solid var(--accent-border);
+      background-color: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .product-card:hover .btn-buy-card {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    /* Checkout & Voucher Blur Overlay */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.28);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 99999;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-box {
+      background-color: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      width: 100%;
+      max-width: 380px;
+      padding: 20px;
+      box-shadow: 0 18px 36px rgba(15, 23, 42, 0.2);
+    }
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .modal-head h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-strong);
+    }
+
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 20px;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .order-summary {
+      background-color: #fafafa;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 11px 12px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .order-pkg {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-strong);
+    }
+
+    .order-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .order-price {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-strong);
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+
+    .modal-error {
+      display: none;
+      background: #fef2f2;
+      border: 1px solid #f5b8b8;
+      color: #991b1b;
+      padding: 8px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      margin-bottom: 12px;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .btn-cancel {
+      flex: 1;
+      padding: 9px;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-pay {
+      flex: 2;
+      padding: 9px;
+      border-radius: 4px;
+      border: none;
+      background-color: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn-pay:hover:not(:disabled) {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-pay:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    /* Footer Pembayaran Ala Shopee */
+    .payment-footer {
+      background-color: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-top: 2px solid var(--accent);
+      border-radius: 4px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .payment-footer-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-strong);
+      margin-bottom: 12px;
+    }
+
+    .payment-badges {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pay-tile {
+      background-color: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 6px 12px;
+      height: 38px;
+      min-width: 82px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    .pay-tile img {
+      max-height: 22px;
+      max-width: 68px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    .payment-footer-note {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 10px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="bg-watermark" aria-hidden="true">
+    <img src="images/logo-allstar.png" alt="" />
+  </div>
+
+  <header class="navbar">
+    <div class="nav-inner">
+      <div>
+        <div class="brand-title">ALLSTAR WiFi</div>
+        <div class="brand-sub">Hotspot &amp; Voucher Online</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="mt-alert-wrap">
+      $(if error)
+      <div class="alert">
+        <span><strong>Informasi:</strong> $(error)</span>
+        <span class="closebtn" onclick="this.parentElement.style.display='none';">&times;</span>
+      </div>
+      $(endif)
+    </div>
+
+    <!-- SEMI BANNER INFORMASI -->
+    <div class="info-banner">
+      <strong>Info:</strong> Sekarang pembelian voucher WiFi bisa dilakukan langsung di halaman ini lewat QRIS atau Virtual Account Bank BNI &amp; BRI.
+    </div>
+
+    <div class="main-stack">
+      <!-- FORM LOGIN KODE VOUCHER -->
+      <section id="login-box" class="login-card">
+        <div class="login-card-title">Masuk dengan Kode Voucher</div>
+
+        <div id="chap-wrap" style="display: none;">
+          $(if chap-id)
+          <form name="sendinkv" action="$(link-login-only)" method="post">
+            <input type="hidden" name="username" />
+            <input type="hidden" name="password" />
+            <input type="hidden" name="dst" value="$(link-orig)" />
+            <input type="hidden" name="popup" value="true" />
+          </form>
+          <script type="text/javascript">
+            function doLoginkv() {
+              document.sendinkv.username.value = document.loginkv.usernamekv.value;
+              document.sendinkv.password.value = hexMD5('$(chap-id)' + document.loginkv.passwordkv.value + '$(chap-challenge)');
+              document.sendinkv.submit();
+              return false;
+            }
+          </script>
+          $(endif)
+        </div>
+
+        <form autocomplete="off" name="loginkv" action="$(link-login-only)" method="post"
+          onSubmit="return handleLoginSubmit()">
+          <input type="hidden" name="dst" value="$(link-orig)" />
+          <input type="hidden" name="popup" value="true" />
+          <input id="pass" name="passwordkv" type="hidden" />
+          <div class="login-row">
+            <input id="user" class="input-box" name="usernamekv" type="text" placeholder="Masukkan kode voucher"
+              onchange="updateInput(this.value)" oninput="updateInput(this.value)" value="" data-mt-val="$(username)" />
+            <button type="submit" class="btn-login">Login</button>
+          </div>
+          <div id="copyLoginHint" style="display: none; margin-top: 8px; font-size: 12px; color: #15803d; font-weight: 600;">
+            Kode berhasil disalin dan diisi! Silakan klik tombol Login di atas.
+          </div>
+        </form>
+        <script type="text/javascript">
+          function updateInput(passwd) {
+            document.getElementById("pass").value = passwd;
+          }
+          function handleLoginSubmit() {
+            var form = document.forms["loginkv"];
+            var code = document.getElementById("user").value.trim();
+            if (!code) return false;
+            updateInput(code);
+            // Jika masih preview file:// lokal (belum di router MikroTik), arahkan ke preview status.html
+            if (form.getAttribute("action").indexOf("$(link-login-only)") !== -1) {
+              window.location.href = "./status.html?preview_user=" + encodeURIComponent(code);
+              return false;
+            }
+            if (typeof doLoginkv === "function") {
+              return doLoginkv();
+            }
+            return true;
+          }
+        </script>
+      </section>
+
+      <!-- ETALASE PAKET WIFI (BATAS GRID TEGAS ALA SHOPEE) -->
+      <section class="catalog-section">
+        <div class="section-head">
+          <h2 class="section-title">Pilih Paket Voucher</h2>
+          <span class="section-note">QRIS • Bank BNI • Bank BRI</span>
+        </div>
+
+        <div class="product-grid">
+          <div class="product-card" data-pkg="1-jam"
+            onclick="openBuyModal(this, '1 Jam', 'Masa aktif 1 jam • 1 Device')">
+            <div>
+              <div class="product-name">1 Jam</div>
+              <div class="product-meta">1 Device • 1 Jam</div>
+              <div class="product-divider"></div>
+              <div class="product-price" data-price="1-jam">Rp 2.000</div>
+            </div>
+            <button type="button" class="btn-buy-card">Beli Paket</button>
+          </div>
+
+          <div class="product-card" data-pkg="6-jam"
+            onclick="openBuyModal(this, '6 Jam', 'Masa aktif 6 jam • 1 Device')">
+            <div>
+              <div class="product-name">6 Jam</div>
+              <div class="product-meta">1 Device • 6 Jam</div>
+              <div class="product-divider"></div>
+              <div class="product-price" data-price="6-jam">Rp 5.000</div>
+            </div>
+            <button type="button" class="btn-buy-card">Beli Paket</button>
+          </div>
+
+          <div class="product-card" data-pkg="1-hari"
+            onclick="openBuyModal(this, '1 Hari', 'Masa aktif 24 jam • 1 Device')">
+            <div>
+              <div class="product-name">1 Hari</div>
+              <div class="product-meta">1 Device • 24 Jam</div>
+              <div class="product-divider"></div>
+              <div class="product-price" data-price="1-hari">Rp 8.000</div>
+            </div>
+            <button type="button" class="btn-buy-card">Beli Paket</button>
+          </div>
+
+          <div class="product-card" data-pkg="1-minggu"
+            onclick="openBuyModal(this, '1 Minggu', 'Masa aktif 7 hari • 1 Device')">
+            <div>
+              <div class="product-name">1 Minggu</div>
+              <div class="product-meta">1 Device • 7 Hari</div>
+              <div class="product-divider"></div>
+              <div class="product-price" data-price="1-minggu">Rp 22.000</div>
+            </div>
+            <button type="button" class="btn-buy-card">Beli Paket</button>
+          </div>
+
+          <div class="product-card" data-pkg="1-bulan-basic"
+            onclick="openBuyModal(this, '1 Bulan Basic', 'Masa aktif 30 hari • 1 Device')">
+            <div>
+              <div class="product-name">1 Bulan Basic</div>
+              <div class="product-meta">1 Device • 30 Hari</div>
+              <div class="product-divider"></div>
+              <div class="product-price" data-price="1-bulan-basic">Rp 70.000</div>
+            </div>
+            <button type="button" class="btn-buy-card">Beli Paket</button>
+          </div>
+
+          <div class="product-card" data-pkg="1-bulan-premium"
+            onclick="openBuyModal(this, '1 Bulan Premium', 'Masa aktif 30 hari • Prioritas')">
+            <div>
+              <div class="product-name">1 Bulan Premium</div>
+              <div class="product-meta">1 Device • 30 Hari</div>
+              <div class="product-divider"></div>
+              <div class="product-price" data-price="1-bulan-premium">Rp 150.000</div>
+            </div>
+            <button type="button" class="btn-buy-card">Beli Paket</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PEMBAYARAN ALA SHOPEE FOOTER -->
+      <footer class="payment-footer">
+        <div class="payment-footer-title">Pembayaran</div>
+        <div class="payment-badges">
+          <div class="pay-tile" title="Bank BNI Virtual Account">
+            <img src="images/bni.svg" alt="BNI" />
+          </div>
+
+          <div class="pay-tile" title="Bank BRI Virtual Account">
+            <img src="images/bri.svg" alt="BRI" />
+          </div>
+
+          <div class="pay-tile" title="QRIS">
+            <img src="images/qris.svg" alt="QRIS" />
+          </div>
+        </div>
+        <div class="payment-footer-note">Metode pembayaran lain akan segera tersedia</div>
+      </footer>
+    </div>
+  </main>
+
+  <!-- MODAL CHECKOUT -->
+  <div id="buyModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="buyModalTitle">Pembelian Voucher</h3>
+        <button type="button" class="modal-close" onclick="closeBuyModal()">&times;</button>
+      </div>
+
+      <div id="buyOrderSummary" class="order-summary">
+        <div>
+          <div id="buyPkgName" class="order-pkg">-</div>
+          <div id="buyPkgDesc" class="order-sub">-</div>
+        </div>
+        <div id="buyPkgPrice" class="order-price">-</div>
+      </div>
+
+      <div id="buyErrorBox" class="modal-error"></div>
+
+      <!-- STEP 1: FORM DATA PEMBELI -->
+      <form id="buyFormStep" onsubmit="submitBuyVoucher(event)">
+        <div class="field">
+          <label for="buyNameInput">Nama Lengkap <span style="color:#dc2626;">*</span></label>
+          <input id="buyNameInput" class="input-box" type="text" required placeholder="Masukkan nama Anda" />
+        </div>
+        <div class="field">
+          <label for="buyPhoneInput">No. WhatsApp <span style="color:#dc2626;">*</span></label>
+          <input id="buyPhoneInput" class="input-box" type="tel" required placeholder="0812xxxxxxxx" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" onclick="closeBuyModal()">Batal</button>
+          <button id="buySubmitBtn" type="submit" class="btn-pay">Lanjut Bayar</button>
+        </div>
+      </form>
+
+      <!-- STEP 2: MENUNGGU PEMBAYARAN (TETAP DI HALAMAN LOGIN) -->
+      <div id="buyWaitingStep" style="display: none; text-align: center;">
+        <p style="font-size: 13px; color: var(--text); margin-bottom: 10px;">
+          Selesaikan pembayaran pada tab DOKU yang terbuka. Kode voucher akan muncul otomatis di sini setelah dibayar.
+        </p>
+        <p style="font-size: 11px; color: var(--muted); margin-bottom: 14px;">
+          Invoice: <strong id="waitingInvoiceText">-</strong>
+        </p>
+        <a id="reopenDokuLink" href="#" target="_blank" rel="noopener noreferrer"
+          style="display: block; width: 100%; padding: 9px; border-radius: 4px; background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; margin-bottom: 10px;">
+          Buka Halaman Pembayaran DOKU
+        </a>
+        <div class="modal-actions" style="margin-top: 8px;">
+          <button type="button" class="btn-cancel" onclick="closeBuyModal()">Tutup</button>
+          <button type="button" id="checkStatusBtn" class="btn-pay" onclick="checkPaymentOnce()">Cek Status Sekarang</button>
+        </div>
+      </div>
+
+      <!-- STEP 3: PEMBAYARAN BERHASIL & KODE VOUCHER MUNCUL -->
+      <div id="buySuccessStep" style="display: none; text-align: center;">
+        <p style="font-size: 13px; color: #15803d; font-weight: 600; margin-bottom: 8px;">
+          Pembayaran Berhasil! Kode voucher Anda sudah diisi otomatis ke kolom login:
+        </p>
+        <div id="issuedVoucherMeta" style="font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 6px;"></div>
+        <div id="issuedVoucherCode"
+          style="background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 6px; padding: 12px; font-family: monospace; font-size: 22px; font-weight: 800; letter-spacing: 2px; color: var(--accent); margin-bottom: 10px;">
+          -
+        </div>
+        <div style="background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 9px 11px; border-radius: 4px; font-size: 12px; text-align: left; margin-bottom: 12px;">
+          <strong>Penting:</strong> Simpan kode voucher ini atau simpan sebagai foto ke galeri sebelum klik Login agar mudah masuk lagi jika koneksi terputus.
+        </div>
+        <div class="modal-actions" style="flex-wrap: wrap;">
+          <button type="button" id="copyCodeBtn" class="btn-cancel" onclick="copyIssuedCode()">Salin Kode</button>
+          <button type="button" class="btn-cancel" style="border-color: var(--accent); color: var(--accent);" onclick="saveVoucherToGallery()">Simpan ke Galeri</button>
+          <button type="button" class="btn-pay" style="flex-basis: 100%;" onclick="goToLoginForm()">Kembali ke Halaman Login</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Bersihkan tag template MikroTik saat dibuka sebagai file lokal preview
+    (function cleanLocalPreview() {
+      var alertWrap = document.getElementById("mt-alert-wrap");
+      if (alertWrap && alertWrap.textContent.indexOf("$(error)") !== -1) {
+        alertWrap.style.display = "none";
+      }
+      var userInput = document.getElementById("user");
+      if (userInput) {
+        var mtVal = userInput.getAttribute("data-mt-val") || "";
+        if (mtVal && mtVal.indexOf("$(") === -1) {
+          userInput.value = mtVal;
+          updateInput(mtVal);
+        }
+      }
+    })();
+
+    var selectedBuyPackageName = "";
+    var activeInvoiceNumber = "";
+    var statusPollTimer = null;
+
+    function stopPolling() {
+      if (statusPollTimer) {
+        clearInterval(statusPollTimer);
+        statusPollTimer = null;
+      }
+    }
+
+    function showBuyStep(step) {
+      document.getElementById("buyFormStep").style.display = step === "form" ? "block" : "none";
+      document.getElementById("buyWaitingStep").style.display = step === "waiting" ? "block" : "none";
+      document.getElementById("buySuccessStep").style.display = step === "success" ? "block" : "none";
+      document.getElementById("buyOrderSummary").style.display = step === "success" ? "none" : "flex";
+    }
+
+    function openBuyModal(cardEl, pkgName, pkgDesc) {
+      stopPolling();
+      selectedBuyPackageName = pkgName;
+      var priceEl = cardEl.querySelector(".product-price");
+      var pkgPrice = priceEl ? priceEl.textContent : "";
+      document.getElementById("buyModalTitle").textContent = "Pembelian Voucher";
+      document.getElementById("buyPkgName").textContent = pkgName;
+      document.getElementById("buyPkgPrice").textContent = pkgPrice;
+      document.getElementById("buyPkgDesc").textContent = pkgDesc;
+      document.getElementById("buyErrorBox").style.display = "none";
+      document.getElementById("reopenDokuLink").style.display = "block";
+      var btn = document.getElementById("buySubmitBtn");
+      btn.disabled = false;
+      btn.textContent = "Lanjut Bayar";
+      showBuyStep("form");
+      document.body.classList.add("is-blurred");
+      document.getElementById("buyModal").style.display = "flex";
+    }
+
+    function closeBuyModal() {
+      stopPolling();
+      document.body.classList.remove("is-blurred");
+      document.getElementById("buyModal").style.display = "none";
+    }
+
+    var issuedVoucherInfo = { code: "", packageName: "", price: 0, invoice: "" };
+
+    function applyIssuedVoucher(code, pkgName, price, invoice) {
+      stopPolling();
+      try {
+        localStorage.removeItem("allstar_pending_invoice");
+        localStorage.removeItem("allstar_pending_pkg");
+      } catch (e) {}
+      document.getElementById("buyErrorBox").style.display = "none";
+      document.getElementById("buyModalTitle").textContent = "Selamat! Voucher Siap Digunakan";
+      document.getElementById("issuedVoucherCode").textContent = code;
+
+      issuedVoucherInfo = {
+        code: code,
+        packageName: pkgName || selectedBuyPackageName || "Paket WiFi",
+        price: Number(price || 0),
+        invoice: invoice || activeInvoiceNumber || ""
+      };
+
+      var metaText = issuedVoucherInfo.packageName;
+      if (issuedVoucherInfo.price > 0) {
+        metaText += " • Rp " + issuedVoucherInfo.price.toLocaleString("id-ID");
+      }
+      document.getElementById("issuedVoucherMeta").textContent = metaText;
+
+      showBuyStep("success");
+      document.body.classList.add("is-blurred");
+      document.getElementById("buyModal").style.display = "flex";
+
+      var userInput = document.getElementById("user");
+      if (userInput) {
+        userInput.value = code;
+        updateInput(code);
+      }
+    }
+
+    function goToLoginForm() {
+      var code = document.getElementById("issuedVoucherCode").textContent.trim();
+      var userInput = document.getElementById("user");
+      if (userInput && code && code !== "-") {
+        userInput.value = code;
+        updateInput(code);
+      }
+      closeBuyModal();
+      var loginBox = document.getElementById("login-box");
+      if (loginBox && loginBox.scrollIntoView) {
+        loginBox.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      if (userInput) {
+        userInput.focus();
+      }
+    }
+
+    function saveVoucherToGallery() {
+      if (!issuedVoucherInfo.code) return;
+      var canvas = document.createElement("canvas");
+      canvas.width = 640;
+      canvas.height = 400;
+      var ctx = canvas.getContext("2d");
+
+      // Background card
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, 640, 400);
+
+      // Header bar
+      ctx.fillStyle = "#e45235";
+      ctx.fillRect(0, 0, 640, 76);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 24px Arial, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("ALLSTAR WiFi — VOUCHER HOTSPOT", 320, 47);
+
+      // Package & price
+      var pkgLabel = issuedVoucherInfo.packageName;
+      if (issuedVoucherInfo.price > 0) {
+        pkgLabel += " • Rp " + issuedVoucherInfo.price.toLocaleString("id-ID");
+      }
+      ctx.fillStyle = "#334155";
+      ctx.font = "bold 18px Arial, sans-serif";
+      ctx.fillText(pkgLabel, 320, 122);
+
+      // Voucher code box
+      ctx.fillStyle = "#fff5f2";
+      ctx.strokeStyle = "#e45235";
+      ctx.lineWidth = 3;
+      ctx.fillRect(90, 146, 460, 106);
+      ctx.strokeRect(90, 146, 460, 106);
+
+      ctx.fillStyle = "#e45235";
+      ctx.font = "bold 46px monospace";
+      ctx.fillText(issuedVoucherInfo.code, 320, 214);
+
+      // Details & instructions
+      ctx.fillStyle = "#64748b";
+      ctx.font = "14px Arial, sans-serif";
+      if (issuedVoucherInfo.invoice) {
+        ctx.fillText("Invoice: " + issuedVoucherInfo.invoice, 320, 286);
+      }
+      ctx.fillText("Simpan foto ini. Masukkan kode di atas pada halaman login WiFi.", 320, 320);
+      ctx.fillText("Dicetak: " + new Date().toLocaleString("id-ID"), 320, 350);
+
+      var link = document.createElement("a");
+      link.download = "voucher-ALLSTAR-" + issuedVoucherInfo.code + ".png";
+      link.href = canvas.toDataURL("image/png");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    function copyIssuedCode() {
+      var code = document.getElementById("issuedVoucherCode").textContent.trim();
+      if (navigator.clipboard && code) {
+        navigator.clipboard.writeText(code);
+      }
+      var userInput = document.getElementById("user");
+      if (userInput && code) {
+        userInput.value = code;
+        updateInput(code);
+      }
+      closeBuyModal();
+      var loginBox = document.getElementById("login-box");
+      if (loginBox && loginBox.scrollIntoView) {
+        loginBox.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      var hint = document.getElementById("copyLoginHint");
+      if (hint) {
+        hint.style.display = "block";
+      }
+      if (userInput) {
+        userInput.focus();
+      }
+    }
+
+    function checkPaymentOnce(silent) {
+      if (!activeInvoiceNumber) return;
+      var errBox = document.getElementById("buyErrorBox");
+      var checkBtn = document.getElementById("checkStatusBtn");
+      if (!silent && checkBtn) {
+        checkBtn.disabled = true;
+        checkBtn.textContent = "Mengecek...";
+      }
+
+      fetch("https://allstar.my.id/api/payment/doku/status?invoice=" + encodeURIComponent(activeInvoiceNumber))
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data && data.paid && data.voucherCode) {
+            applyIssuedVoucher(data.voucherCode, data.packageName, data.price, data.invoiceNumber);
+          } else if (!silent) {
+            errBox.textContent = "Pembayaran belum terkonfirmasi lunas di DOKU. Selesaikan simulasi/pembayaran terlebih dahulu.";
+            errBox.style.display = "block";
+          }
+        })
+        .catch(function () {
+          if (!silent) {
+            errBox.textContent = "Gagal mengecek status pembayaran.";
+            errBox.style.display = "block";
+          }
+        })
+        .finally(function () {
+          if (checkBtn) {
+            checkBtn.disabled = false;
+            checkBtn.textContent = "Cek Status Sekarang";
+          }
+        });
+    }
+
+    function startPolling(invoice) {
+      stopPolling();
+      activeInvoiceNumber = invoice;
+      statusPollTimer = setInterval(function () {
+        checkPaymentOnce(true);
+      }, 3000);
+    }
+
+    function submitBuyVoucher(e) {
+      e.preventDefault();
+      var name = document.getElementById("buyNameInput").value.trim();
+      var phone = document.getElementById("buyPhoneInput").value.trim();
+      var errBox = document.getElementById("buyErrorBox");
+      var btn = document.getElementById("buySubmitBtn");
+
+      if (!name || phone.replace(/\D/g, "").length < 6) {
+        errBox.textContent = "Nama dan Nomor WhatsApp wajib diisi dengan benar.";
+        errBox.style.display = "block";
+        return;
+      }
+
+      errBox.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "Memproses...";
+
+      var currentReturnUrl = window.location.href.split("?")[0];
+
+      fetch("https://allstar.my.id/api/payment/doku/buy-voucher", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          packageName: selectedBuyPackageName,
+          buyerName: name,
+          buyerPhone: phone,
+          returnUrl: currentReturnUrl
+        })
+      })
+        .then(function (res) {
+          return res.json().then(function (d) { return { ok: res.ok, data: d }; });
+        })
+        .then(function (result) {
+          if (!result.ok || !result.data.paymentUrl) {
+            throw new Error(result.data.error || "Gagal membuat pembayaran DOKU");
+          }
+          try {
+            localStorage.setItem("allstar_pending_invoice", result.data.invoiceNumber);
+            localStorage.setItem("allstar_pending_pkg", selectedBuyPackageName || "");
+          } catch (e) {}
+          // Gunakan 1 tab saja: langsung arahkan tab ini ke DOKU Checkout
+          window.location.href = result.data.paymentUrl;
+        })
+        .catch(function (err) {
+          errBox.textContent = err.message || "Gagal terhubung ke server pembayaran.";
+          errBox.style.display = "block";
+          btn.disabled = false;
+          btn.textContent = "Lanjut Bayar";
+        });
+    }
+
+    // Jika kembali dari DOKU ke login.html (?payment=success&invoice=... atau via Back/history)
+    function checkReturnWelcomePopup() {
+      var params = new URLSearchParams(window.location.search);
+      var status = params.get("payment");
+      var invoice = params.get("invoice");
+      var directCode = params.get("code");
+      var directPkg = params.get("pkg");
+      var directPrice = params.get("price");
+
+      if (status === "cancelled") {
+        try {
+          localStorage.removeItem("allstar_pending_invoice");
+          localStorage.removeItem("allstar_pending_pkg");
+        } catch (e) {}
+        return;
+      }
+
+      if (status === "success" && invoice) {
+        activeInvoiceNumber = invoice;
+        if (directCode) {
+          applyIssuedVoucher(directCode, directPkg || "", directPrice || 0, invoice);
+          return;
+        }
+        document.getElementById("buyModalTitle").textContent = "Memeriksa Pembayaran";
+        document.getElementById("waitingInvoiceText").textContent = invoice;
+        document.getElementById("reopenDokuLink").style.display = "none";
+        showBuyStep("waiting");
+        document.body.classList.add("is-blurred");
+        document.getElementById("buyModal").style.display = "flex";
+        checkPaymentOnce(true);
+        startPolling(invoice);
+        return;
+      }
+
+      // Cek pending invoice dari localStorage saat kembali lewat tombol Back / Kembali ke Halaman Login
+      try {
+        var pendingInv = localStorage.getItem("allstar_pending_invoice");
+        if (pendingInv) {
+          activeInvoiceNumber = pendingInv;
+          selectedBuyPackageName = localStorage.getItem("allstar_pending_pkg") || selectedBuyPackageName;
+          checkPaymentOnce(true);
+        }
+      } catch (e) {}
+    }
+
+    checkReturnWelcomePopup();
+    window.addEventListener("pageshow", function (evt) {
+      if (evt.persisted) {
+        checkReturnWelcomePopup();
+      }
+    });
+
+    // Sinkronkan harga paket dari server agar selalu sesuai database
+    fetch("https://allstar.my.id/api/payment/doku/packages")
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.packages) return;
+        d.packages.forEach(function (pkg) {
+          var priceEl = document.querySelector('[data-price="' + pkg.name + '"]');
+          if (priceEl) {
+            priceEl.textContent = "Rp " + Number(pkg.price).toLocaleString("id-ID");
+          }
+        });
+      })
+      .catch(function () { });
+  </script>
+</body>
+
+</html>

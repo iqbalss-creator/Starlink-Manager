@@ -15,11 +15,11 @@ netsh interface portproxy delete v4tov4 listenport=8080 listenaddress=0.0.0.0 | 
 
 # 3. Buat Port Forwarding langsung ke MikroTik VPN (10.8.0.2)
 # Port 8291 -> Winbox MikroTik
-netsh interface portproxy add v4tov4 listenport=8291 listenaddress=0.0.0.0 connectport=8291 connectaddress=10.8.0.2
+netsh interface portproxy add v4tov4 listenport=8291 listenaddress=0.0.0.0 connectport=8291 connectaddress=10.10.5.1
 # Port 8728 -> MikroTik API
-netsh interface portproxy add v4tov4 listenport=8728 listenaddress=0.0.0.0 connectport=8728 connectaddress=10.8.0.2
+netsh interface portproxy add v4tov4 listenport=8728 listenaddress=0.0.0.0 connectport=8728 connectaddress=10.10.5.1
 # Port 8080 -> WebFig MikroTik
-netsh interface portproxy add v4tov4 listenport=8080 listenaddress=0.0.0.0 connectport=80 connectaddress=10.8.0.2
+netsh interface portproxy add v4tov4 listenport=8080 listenaddress=0.0.0.0 connectport=80 connectaddress=10.10.5.1
 
 # 4. Buka Firewall
 New-NetFirewallRule -DisplayName "Allow Winbox Port 8291" -Direction Inbound -LocalPort 8291 -Protocol TCP -Action Allow -ErrorAction SilentlyContinue | Out-Null

@@ -15,12 +15,14 @@ export async function login(formData: FormData) {
 
     const supabase = await createClient()
 
-    // Cari user di tabel app_users
-    const { data: user, error } = await supabase
+    // Cari user di tabel app_users (case-insensitive)
+    const { data: users, error } = await supabase
       .from('app_users')
       .select('*')
-      .eq('username', username)
-      .single()
+      .ilike('username', username.trim())
+      .limit(1)
+
+    const user = users && users.length > 0 ? users[0] : null
 
     if (error || !user) {
       return { error: 'Username tidak ditemukan' }
@@ -40,6 +42,7 @@ export async function login(formData: FormData) {
     }), {
       httpOnly: true,
       secure: false, // Set false sementara agar bisa jalan di IP HTTP biasa
+      sameSite: 'lax',
       maxAge: 60 * 60 * 24 * 7, // 1 minggu
       path: '/',
     })

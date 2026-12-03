@@ -20,10 +20,13 @@ New-Item -ItemType Directory -Force -Path $tempRestore | Out-Null
 Write-Host "`n1. Mengekstrak file backup..."
 Expand-Archive -Path $BackupFile -DestinationPath $tempRestore -Force
 
+$projectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+if (-not $projectDir) { $projectDir = "D:\Project" }
+
 # Pulihkan file project
-Write-Host "2. Memulihkan file aplikasi ke C:\Project..."
+Write-Host "2. Memulihkan file aplikasi ke $projectDir..."
 if (Test-Path "$tempRestore\Project") {
-    Copy-Item -Path "$tempRestore\Project\*" -Destination "C:\Project" -Recurse -Force
+    Copy-Item -Path "$tempRestore\Project\*" -Destination $projectDir -Recurse -Force
 }
 
 # Pulihkan WireGuard
@@ -38,10 +41,10 @@ Remove-Item -Path $tempRestore -Recurse -Force
 
 # Jalankan ulang setup & runner
 Write-Host "`n4. Membangun ulang dan menyalakan seluruh service..."
-powershell -ExecutionPolicy Bypass -File "C:\Project\setup_wireguard.ps1"
-powershell -ExecutionPolicy Bypass -File "C:\Project\setup_winbox_forwarding.ps1"
-powershell -ExecutionPolicy Bypass -File "C:\Project\build_app.ps1"
-powershell -ExecutionPolicy Bypass -File "C:\Project\run_services.ps1"
+powershell -ExecutionPolicy Bypass -File "$projectDir\setup_wireguard.ps1"
+powershell -ExecutionPolicy Bypass -File "$projectDir\setup_winbox_forwarding.ps1"
+powershell -ExecutionPolicy Bypass -File "$projectDir\build_app.ps1"
+powershell -ExecutionPolicy Bypass -File "$projectDir\run_services.ps1"
 
 Write-Host "`n========================================="
 Write-Host "PEMULIHAN SERVER BERHASIL SELESAI!       "

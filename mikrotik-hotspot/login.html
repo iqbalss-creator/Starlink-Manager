@@ -757,9 +757,9 @@
           <label for="buyNameInput">Nama Lengkap <span style="color:#dc2626;">*</span></label>
           <input id="buyNameInput" class="input-box" type="text" required placeholder="Masukkan nama Anda" />
         </div>
-        <div class="field">
+        <div id="buyPhoneField" class="field">
           <label for="buyPhoneInput">No. WhatsApp <span style="color:#dc2626;">*</span></label>
-          <input id="buyPhoneInput" class="input-box" type="tel" required placeholder="0812xxxxxxxx" />
+          <input id="buyPhoneInput" class="input-box" type="tel" placeholder="0812xxxxxxxx" />
         </div>
         <div class="modal-actions">
           <button type="button" class="btn-cancel" onclick="closeBuyModal()">Batal</button>
@@ -842,9 +842,24 @@
       document.getElementById("buyOrderSummary").style.display = step === "success" ? "none" : "flex";
     }
 
+    var selectedBuyRequiresPhone = false;
+
+    function isThirtyDayPkgName(name) {
+      var n = (name || "").toLowerCase();
+      return n.indexOf("bulan") !== -1 || n.indexOf("30") !== -1;
+    }
+
     function openBuyModal(cardEl, pkgName, pkgDesc) {
       stopPolling();
       selectedBuyPackageName = pkgName;
+      selectedBuyRequiresPhone = isThirtyDayPkgName(pkgName);
+      var phoneField = document.getElementById("buyPhoneField");
+      var phoneInput = document.getElementById("buyPhoneInput");
+      if (phoneField && phoneInput) {
+        phoneField.style.display = selectedBuyRequiresPhone ? "block" : "none";
+        phoneInput.required = selectedBuyRequiresPhone;
+        if (!selectedBuyRequiresPhone) phoneInput.value = "";
+      }
       var priceEl = cardEl.querySelector(".product-price");
       var pkgPrice = priceEl ? priceEl.textContent : "";
       document.getElementById("buyModalTitle").textContent = "Pembelian Voucher";
@@ -1048,8 +1063,14 @@
       var errBox = document.getElementById("buyErrorBox");
       var btn = document.getElementById("buySubmitBtn");
 
-      if (!name || phone.replace(/\D/g, "").length < 6) {
-        errBox.textContent = "Nama dan Nomor WhatsApp wajib diisi dengan benar.";
+      if (!name) {
+        errBox.textContent = "Nama wajib diisi sebelum membayar.";
+        errBox.style.display = "block";
+        return;
+      }
+
+      if (selectedBuyRequiresPhone && phone.replace(/\D/g, "").length < 6) {
+        errBox.textContent = "Nomor WhatsApp wajib diisi dengan benar untuk paket bulanan.";
         errBox.style.display = "block";
         return;
       }

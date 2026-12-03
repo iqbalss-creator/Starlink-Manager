@@ -47,18 +47,11 @@ export async function POST(request: NextRequest) {
     }
 
     const cleanName = buyerName?.trim() || ''
-    const cleanPhone = buyerPhone?.trim() || ''
+    const rawPhone = buyerPhone?.trim() || ''
 
     if (!cleanName) {
       return NextResponse.json(
         { error: 'Nama wajib diisi sebelum melakukan pembayaran.' },
-        { status: 400, headers: CORS_HEADERS }
-      )
-    }
-
-    if (!cleanPhone || cleanPhone.replace(/\D/g, '').length < 6) {
-      return NextResponse.json(
-        { error: 'Nomor WhatsApp wajib diisi dengan benar sebelum melakukan pembayaran.' },
         { status: 400, headers: CORS_HEADERS }
       )
     }
@@ -95,6 +88,19 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const isThirtyDays =
+      pkg.duration_days === 30 ||
+      pkg.name.toLowerCase().includes('bulan') ||
+      pkg.name.toLowerCase().includes('30')
+
+    if (isThirtyDays && rawPhone.replace(/\D/g, '').length < 6) {
+      return NextResponse.json(
+        { error: 'Nomor WhatsApp wajib diisi untuk paket 30 hari.' },
+        { status: 400, headers: CORS_HEADERS }
+      )
+    }
+
+    const cleanPhone = rawPhone.replace(/\D/g, '').length >= 6 ? rawPhone : '081200000000'
     const invoiceNumber = `INV-BUY-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`
 
     const publicBaseUrl =
@@ -130,7 +136,7 @@ export async function POST(request: NextRequest) {
           price: pkg.price,
           duration_days: pkg.duration_days,
           buyer_name: cleanName,
-          buyer_phone: cleanPhone,
+          buyer_phone: rawPhone || null,
           status: 'Pending',
         },
       },

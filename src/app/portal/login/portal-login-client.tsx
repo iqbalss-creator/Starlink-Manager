@@ -95,6 +95,12 @@ export function PortalLoginClient({ packages = [] }: { packages?: PortalPackage[
   }, [paymentStatus, invoiceParam])
 
   const selectedPkg = packages.find((p) => p.id === selectedPkgId) || packages[0]
+  const requiresPhone = Boolean(
+    selectedPkg &&
+      (selectedPkg.duration_days === 30 ||
+        selectedPkg.name.toLowerCase().includes('bulan') ||
+        selectedPkg.name.toLowerCase().includes('30'))
+  )
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -116,8 +122,12 @@ export function PortalLoginClient({ packages = [] }: { packages?: PortalPackage[
   async function handleBuyVoucher(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!selectedPkg) return
-    if (!buyerName.trim() || buyerPhone.replace(/\D/g, '').length < 6) {
-      setBuyError('Nama dan Nomor WhatsApp wajib diisi dengan benar sebelum membayar.')
+    if (!buyerName.trim()) {
+      setBuyError('Nama wajib diisi sebelum membayar.')
+      return
+    }
+    if (requiresPhone && buyerPhone.replace(/\D/g, '').length < 6) {
+      setBuyError('Nomor WhatsApp wajib diisi dengan benar untuk paket 30 hari.')
       return
     }
     setIsBuying(true)
@@ -288,7 +298,7 @@ export function PortalLoginClient({ packages = [] }: { packages?: PortalPackage[
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={`grid grid-cols-1 ${requiresPhone ? 'sm:grid-cols-2' : ''} gap-3`}>
                   <div className="space-y-1.5">
                     <Label htmlFor="buyer_name">
                       Nama Lengkap <span className="text-destructive">*</span>
@@ -301,19 +311,21 @@ export function PortalLoginClient({ packages = [] }: { packages?: PortalPackage[
                       required
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="buyer_phone">
-                      No. WhatsApp <span className="text-destructive">*</span>
-                    </Label>
-                    <Input
-                      id="buyer_phone"
-                      type="tel"
-                      placeholder="0812xxxxxxxx"
-                      value={buyerPhone}
-                      onChange={(e) => setBuyerPhone(e.target.value)}
-                      required
-                    />
-                  </div>
+                  {requiresPhone && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="buyer_phone">
+                        No. WhatsApp <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="buyer_phone"
+                        type="tel"
+                        placeholder="0812xxxxxxxx"
+                        value={buyerPhone}
+                        onChange={(e) => setBuyerPhone(e.target.value)}
+                        required
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {selectedPkg && (
